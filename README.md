@@ -1,47 +1,70 @@
 # KarachiChal
 
-A ride dispatch and route optimization simulator for Karachi, built for a Data Structures course project.
+A ride booking system for Karachi, built for a Data Structures course project.
 
-Riders book a Bike, Mini or AC car between areas of Karachi. A C++ backend finds the nearest free driver with Dijkstra, works out the route and the fare, and runs a live simulation. The browser shows the map, moving cars, routes, surge zones, analytics and, most importantly, **which data structure is working, what operation ran and its Big-O**.
+There are three kinds of users. **Riders** book a Bike, Mini or AC car. **Drivers** register, wait for approval, go online and accept ride offers. The **Admin** approves drivers and manages roads. A C++ backend does all the work with hand-written data structures. A small DS Lab page shows the real state of every structure for the viva.
 
-Every data structure is written by hand. No STL containers are used (no `vector`, `map`, `queue`, `priority_queue`, `pair`, `sort`, ...). Only plain arrays and our own node-based lists are used.
+No STL containers are used (no `vector`, `map`, `queue`, `priority_queue`, `stack`, `pair`, `sort`, ...). Only plain arrays and our own node-based structures.
 
 **Member:** Anas Furqan (25K-0577)
 
-## Features
+## Pages
 
-- 30 real Karachi areas and 51 roads. Coordinates are **approximate**. Road length = straight-line (haversine) distance × 1.3, rounded to 1 decimal.
-- Nearest-driver matching with Dijkstra. If several drivers are in the closest area, the best-rated one is picked.
-- Fares: Bike 60 + 25/km, Mini 120 + 40/km, AC 180 + 55/km, times the surge multiplier.
-- Waiting queue (FIFO) when no driver is free, with cancellation.
-- Live simulation: 1 real second = 1 sim minute at 1x (2x / 5x and pause). Cars move at 30 km/h along the roads.
-- Event scheduler on a min-heap: driver arrives at pickup, ride completed, driver free.
-- Traffic (1x / 2x / 3x) and road blocks with live re-routing. A ride is cancelled if its destination becomes unreachable.
-- Surge pricing from waiting requests vs. free drivers within 2 hops (BFS).
-- Driver leaderboard (AVL tree), Trie autocomplete, ride history (linked list), analytics dashboard.
-- Rush hour mode that keeps adding random requests so the queue, heap and surge fill up during a demo.
-- **DS Inspector** panel: live log of every operation with its Big-O, plus drawings of the heap, queue, hash table, trie and AVL tree.
-- **Dijkstra dry-run visualizer**: step through Dijkstra one pop at a time on the real map.
+| Page | URL | What it does |
+|---|---|---|
+| Landing | `/` | choose Rider, Driver or Admin |
+| Rider | `/rider.html` | register / log in, choose pickup and drop, see the fare, book, track the driver, rate, history |
+| Driver | `/driver.html` | register, wait for approval, go online, accept or reject offers, arrived → start → complete, earnings, history |
+| Admin | `/admin.html` | dashboard with live map, driver approvals, drivers (search + rating filter), rides, roads (traffic / block / undo), leaderboard, analytics, demo tools |
+| DS Lab | `/lab.html` | live log of every operation, event heap, candidate heaps, queues, hash tables, trie, AVL tree, undo stack, Dijkstra dry run |
+
+Each tab keeps its own login in `sessionStorage`, so the rider, driver and admin pages can be open in three tabs at once.
+
+## How a ride works
+
+1. A driver registers and waits in the **approval queue**. The admin approves him.
+2. The driver goes online in an area.
+3. A rider picks pickup and drop. The **Trie** suggests areas, and **Dijkstra** gives the route, distance, ETA and the fare for each ride type before booking.
+4. On booking, one Dijkstra from the pickup gives the distance to every area. Every free driver of that type goes into a **Min-Heap by distance**. The nearest driver gets an offer with 30 seconds to answer. If he rejects or the time runs out, the next driver is one `popMin` away. Drivers who went offline in the meantime are skipped when popped (lazy deletion). If nobody is left, the ride waits in a FIFO **queue** and is offered as soon as a driver becomes free.
+5. The car drives on the map. The driver presses Arrived → Start trip → Complete trip, and each button only works once the car is really there. Travel time uses 30 km/h divided by the admin "demo speed" (default 10x, so a trip takes about a minute in the viva).
+6. The rider rates the driver. The rating goes into the **AVL** leaderboard, and the ride goes into both **linked-list** histories.
+7. At any time the admin can add traffic or block a road. Active rides are re-routed, and each change is pushed on a **stack** so it can be undone.
 
 ## Data structures
 
-| Structure | File | Used for | Main operations |
+| Structure | File | Job in the app | Main Big-O |
 |---|---|---|---|
-| Graph (adjacency list) | `backend/ds/Graph` | road network | addEdge O(deg), neighbours O(deg), setTraffic / block O(deg) |
-| Min-Heap | `backend/ds/MinHeap` | Dijkstra frontier, event scheduler | push / popMin O(log n), peek O(1) |
-| Linked Queue | `backend/ds/LinkedQueue` | waiting requests, BFS | enqueue / dequeue O(1), removeById O(n) |
-| Hash Table (chaining) | `backend/ds/HashTable` | drivers, rides, riders, area names, free drivers per area, surge counts | insert / find / erase O(1) avg, rehash O(n) |
-| Trie | `backend/ds/Trie` | area search | insert O(L), startsWith O(L + k) |
-| AVL Tree | `backend/ds/AVLTree` | driver leaderboard | insert / delete O(log n), top N O(log n + N) |
-| Singly Linked List | `backend/ds/LinkedList` | ride history, active rides | pushFront O(1), traverse O(n) |
-| BFS | `backend/core/BFS` | surge supply (2 hops), reachability | O(V + E) |
-| Dijkstra | `backend/core/Dijkstra` | routes, nearest driver, re-routing, dry run | O((V + E) log V) |
+| Hash Table (chaining) | `backend/ds/HashTable` | login by phone, sessions, drivers / riders / rides by id, plate duplicates, surge counts | O(1) avg |
+| Linked Queue | `backend/ds/LinkedQueue` | driver approvals, rides waiting for a driver (with cancel) | O(1) enqueue / dequeue |
+| Min-Heap | `backend/ds/MinHeap` | Dijkstra, candidate drivers per booking, event scheduler (offer timeout, arrivals) | O(log n) |
+| Graph (adjacency list) | `backend/ds/Graph` | 30 areas and 51 roads with traffic and blocks | O(deg) neighbours |
+| Dijkstra | `backend/core/Dijkstra` | quote, route, ETA, candidate distances, re-routing, dry run | O((V+E) log V) |
+| BFS | `backend/core/BFS` | surge (free drivers within 2 hops), reachability after a block | O(V+E) |
+| Trie | `backend/ds/Trie` | area search in every portal | O(L) |
+| AVL Tree | `backend/ds/AVLTree` | leaderboard and the admin "rating between X and Y" filter | O(log n), range O(log n + k) |
+| Singly Linked List | `backend/ds/LinkedList` | rider and driver history, driver notifications | O(1) insert |
+| Stack | `backend/ds/Stack` | admin undo for road changes | O(1) push / pop |
 
-Full table with reasons: [docs/COMPLEXITY.md](docs/COMPLEXITY.md). Hand-traced test cases: [docs/DRY_RUNS.md](docs/DRY_RUNS.md). Edge cases: [docs/EDGE_CASES.md](docs/EDGE_CASES.md).
+The full Big-O list with reasons is in [docs/COMPLEXITY.md](docs/COMPLEXITY.md). Hand-traced test cases are in [docs/DRY_RUNS.md](docs/DRY_RUNS.md), and every edge case is in [docs/EDGE_CASES.md](docs/EDGE_CASES.md).
+
+## Saved data
+
+The server saves to JSON files in `data/`: `users.json` (riders), `drivers.json`, `rides.json` and `roads.json` (only roads with traffic or blocks). They are pretty-printed, so you can open them.
+
+- Files are **only for saving**. On startup each file is read once and every record is put into our data structures. All searching uses those structures, never the files.
+- Each save writes `file.json.tmp` first and then renames it, so a crash cannot leave half a file.
+- A missing file is created empty. A broken file is copied to `file.json.bad` and the server starts empty with a warning. Bad records are skipped, and for duplicate ids the first record is kept.
+- Passwords are stored only as a hash from our own simple function (FNV-1a, salted with the phone, 1000 rounds). This is fine for a course project but **not real security**.
+- Rides that were still running when the server stopped are marked cancelled ("Server restarted"), and drivers come back offline.
+- `data/karachi_map.json` is the fixed city map. Coordinates are **approximate**. Road length = straight-line (haversine) distance × 1.3.
+
+To start from scratch, stop the server and delete the four data files.
+
+**Admin login:** username `admin`, password `admin123`.
 
 ## Build and run
 
-You need a C++17 compiler. On Windows use MinGW-w64 g++ with **posix threads** (for example the WinLibs build). Older MinGW (GCC 6) does not support `std::thread`.
+You need a C++17 compiler with thread support. On Windows that means MinGW-w64 with posix threads (for example from [winlibs.com](https://winlibs.com)). The old MinGW 6.x cannot compile `std::thread`. `build.bat` looks for a suitable g++ by itself.
 
 ### Windows
 
@@ -52,7 +75,7 @@ build.bat run      :: build and start the server
 build.bat clean
 ```
 
-### Linux / MinGW make
+### Linux / make
 
 ```sh
 make               # build the server -> build/karachichal
@@ -61,59 +84,54 @@ make run           # build and start the server
 make clean
 ```
 
-Start the server **from the project root** (it looks for `data/` and `frontend/`), then open **http://localhost:8080**. An optional port can be given: `build/karachichal 9000`.
+Start the server **from the project root**, then open **http://localhost:8080**. A different port can be given, for example `build/karachichal 9000`. The pages load Leaflet, Chart.js and the Inter font from CDNs and map tiles from OpenStreetMap, so the browser needs internet. Routes never come from a map service. They always come from our Dijkstra.
 
-The frontend loads Leaflet 1.9.4, Chart.js 4.4.1 and the Inter font from CDNs, and map tiles from OpenStreetMap, so the browser needs internet access. (CARTO's dark tiles now need an API key, so standard OSM tiles are darkened with a CSS filter instead. Routes never come from a map service. They always come from our Dijkstra.)
+## Demo for the viva
 
-## Using it
+Open four browser tabs:
 
-1. **Book a ride:** type a name, pick pickup and drop from the suggestions (or click two areas on the map), choose the ride type and press *Find Driver*.
-2. Watch the driver come to the pickup (blue dashed line) and then the trip (green). The ride card shows the status, ETA and fare, and lets you cancel or rate the ride.
-3. Turn on **Admin**, click any road, and set traffic or block it while a ride is active to see re-routing.
-4. Turn on **Rush hour** and use **5x** speed to fill the queue, the heap and the surge zones.
-5. Open the inspector tabs, **Dry Run Dijkstra** and **Analytics**.
+1. **Admin** (`/admin.html`): log in as admin.
+2. **Driver** (`/driver.html`): register a driver. In the admin tab, open *Driver approvals* and approve him. Back in the driver tab, go online.
+3. **Rider** (`/rider.html`): register, pick Saddar → Gulshan-e-Iqbal, see the prices, book.
+4. **DS Lab** (`/lab.html`): show the *Candidate heaps* tab while the offer is waiting. Then the driver accepts, and the car drives to the pickup.
+5. The driver presses *I have arrived* → *Start trip*. In the admin tab, open *Roads* and block a road on the route: the car is re-routed. Show the *Undo stack* in the Lab, then press *Undo*.
+6. The driver presses *Complete trip*, and the rider rates 5 stars. Show the histories, the admin leaderboard and the Lab *AVL tree* and *Live log*.
+
+For a busier demo, *Admin → Demo tools* adds demo drivers (they accept and drive by themselves) and demo ride requests.
 
 ## API
 
-All responses are JSON: `{ "ok": true, "data": ..., "trace": [...], "truncated": false }` or `{ "ok": false, "error": "...", "code": "..." }`.
+All responses are JSON: `{ "ok": true, "data": ..., "trace": [...] }` or `{ "ok": false, "error": "...", "code": "..." }`. Protected routes need the header `Authorization: Bearer <token>`.
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/api/map` | areas and roads |
-| GET | `/api/state` | clock, drivers, active rides, queue, surge, changed roads |
-| GET | `/api/search?q=` | Trie autocomplete |
-| GET | `/api/ride?id=` | one ride |
-| POST | `/api/ride/request` | `{riderName, pickupAreaId, dropAreaId, rideType}` |
-| POST | `/api/ride/cancel` | `{rideId}` |
-| POST | `/api/ride/rate` | `{rideId, rating}` |
-| GET | `/api/rider/history?name=` | history, newest first |
-| POST | `/api/road/traffic` | `{from, to, factor}` |
-| POST | `/api/road/block` | `{from, to, blocked}` |
-| GET | `/api/leaderboard` | top 10 drivers |
-| GET | `/api/analytics` | stats for the charts |
-| POST | `/api/sim/control` | `{action: pause, resume, speed, rushHour, reset, value}` |
-| GET | `/api/route?from=&to=` | route preview with fares |
-| GET | `/api/dryrun/dijkstra?from=&to=` | step-by-step Dijkstra |
-| GET | `/api/ds/snapshot?prefix=&table=` | heap, queue, hash table, trie and AVL state |
+| Group | Routes |
+|---|---|
+| Auth | `POST /api/auth/register-rider`, `POST /api/auth/register-driver`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Rider | `GET /api/rider/quote?from=&to=`, `POST /api/rider/book`, `POST /api/rider/cancel`, `GET /api/rider/current`, `POST /api/rider/rate`, `GET /api/rider/history` |
+| Driver | `POST /api/driver/online`, `POST /api/driver/offline`, `GET /api/driver/current`, `POST /api/driver/accept`, `POST /api/driver/reject`, `POST /api/driver/arrived`, `POST /api/driver/start`, `POST /api/driver/complete`, `GET /api/driver/history` |
+| Admin | `GET /api/admin/pending-drivers`, `POST /api/admin/approve`, `POST /api/admin/reject`, `GET /api/admin/drivers?q=&minRating=&maxRating=`, `GET /api/admin/rides?status=`, `POST /api/admin/road`, `POST /api/admin/undo`, `GET /api/admin/analytics`, `GET /api/admin/live`, `GET /api/admin/leaderboard`, `POST /api/admin/demo/drivers`, `POST /api/admin/demo/rides`, `POST /api/admin/demo/speed` |
+| Public / Lab | `GET /api/map`, `GET /api/search?q=`, `GET /api/dryrun/dijkstra?from=&to=`, `GET /api/ds/snapshot?table=&prefix=`, `GET /api/lab/trace?after=` |
 
 ## Screenshots
 
-_Add screenshots of the main screen, the DS inspector, the dry-run visualizer and the analytics drawer here._
+_Add screenshots of the rider booking, the driver offer, the admin roads page and the DS Lab here._
 
 ## Folder structure
 
 ```
 backend/
-  include/     httplib.h, json.hpp (third-party, only for HTTP and JSON)
-  ds/          Graph, MinHeap, LinkedQueue, HashTable, Trie, AVLTree, LinkedList
-  core/        Models, DSTrace, Dijkstra, BFS, CityMap, SurgeEngine, Dispatcher, Simulator
-  api/         Server (all HTTP routes)
+  include/   httplib.h, json.hpp (third-party, only for HTTP and JSON)
+  ds/        Graph, MinHeap, LinkedQueue, HashTable, Trie, AVLTree, LinkedList, Stack
+  core/      Models, Accounts, RideSystem (+ RideActions, RoadControl, DemoTools), Storage,
+             Dijkstra, BFS, CityMap, SurgeEngine, DSTrace, TraceLog
+  api/       Server (routes) + AuthRoutes, RiderRoutes, DriverRoutes, AdminRoutes, LabRoutes, LabSnapshot, Views, JsonUtil
   main.cpp
 frontend/
-  index.html, css/styles.css
-  js/          api.js, app.js, map.js, panels.js, inspector.js, visualizer.js, charts.js
-data/karachi_map.json
-tests/test_main.cpp      console test runner (63 tests)
-docs/                    COMPLEXITY.md, DRY_RUNS.md, EDGE_CASES.md
+  index.html, rider.html, driver.html, admin.html, lab.html
+  css/       base.css + one small file per page
+  js/common/ api.js, auth.js, areasearch.js, citymap.js
+  js/        rider.js, driver.js, admin/*.js, lab/*.js
+data/        karachi_map.json (+ users/drivers/rides/roads.json created by the server)
+tests/       test_main.cpp (console test runner)
+docs/        COMPLEXITY.md, DRY_RUNS.md, EDGE_CASES.md
 build.bat, Makefile
 ```

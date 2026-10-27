@@ -91,10 +91,10 @@ Effective weight = base km × traffic factor, so B-C becomes 1 × 3 = 3.
 
 **Expected output:** `A → B → D`, distance **9 km** (without traffic it is A C B D = 8 km).
 
-### Nearest driver (bonus)
-Test: `dijkstra_find_nearest`, `dispatch_nearest_driver_and_fare`
+### Distances to every area (used for booking)
+Test: `dijkstra_all_distances`
 
-Free MINI drivers are at D and E. Dijkstra starts from pickup A and checks the hash table each time it pops an area. Pops go A(0), C(2), B(3), B(4, stale), D(8). D has a free MINI, so the search stops there. The driver at D is 8 km away and the driver at E is 10 km away. Fare for A → F: 120 + 40 × 13 = **Rs 640**.
+`allDistances(A)` runs the same loop but never stops early. It settles every reachable area: A 0, B 3, C 2, D 8, E 10, F 13. An area with no roads (G) stays at -1 (unreachable). Booking uses this to build the candidate heap in section 6.
 
 ## 2. Min-Heap
 
@@ -279,6 +279,90 @@ Test: `avl_case4_rl`
 **Expected output:** one RL rotation, root 2.00.
 
 ### Rating update = delete + insert
-Test: `dispatch_rating_rules`
+Test: `accounts_save_and_reload`, `full_trip_and_rating`
 
-A driver starts at 4.00 with 20 ratings counted (sum 80). A 5★ rating gives 85 / 21 = 4.047 → stored as 405. The AVL removes key (400, id) and inserts (405, id). `contains(400, id)` is then false and `contains(405, id)` is true.
+A new driver has no ratings, so he is not in the tree yet. The first rating (4★) only inserts the key (400, id). The second rating (5★) gives an average of (4 + 5) / 2 = 4.50. The tree removes (400, id) and inserts (450, id). After a restart the tree is rebuilt from `drivers.json`, and `contains(450, id)` is still true.
+
+### AVL range query: drivers rated 4.00 to 4.50
+Test: `avl_range_query`
+
+Ratings 3.50, 4.80, 4.10, 5.00, 4.20, 3.90, 4.50, 4.20 are inserted for drivers 1 to 8. The query walks the tree in order but skips whole subtrees that are outside the range. Higher ratings are on the left, so at a node rated above 4.50 the left side is skipped. At a node rated below 4.00 the right side is skipped.
+
+**Expected output:** 4.50 (#7), 4.20 (#5), 4.20 (#8), 4.10 (#3), in that order. The ties are ordered by driver id. This is O(log n + k) for k results, and it is what the admin "rating from / to" filter uses.
+
+## 6. Candidate heap (offering a ride to drivers)
+
+When a rider books, one `allDistances` run from the pickup gives the distance to every area. Every **free** driver of the right type is pushed into a new Min-Heap keyed by that distance. The nearest driver is `popMin`. If he rejects or the offer times out, the next one is just another `popMin`, with no new search.
+
+### Candidate case 1: nearest first, then the next one
+Test: `offer_nearest_then_next`
+
+Free drivers: MINI at D (8 km from A), MINI at E (10 km), BIKE at B (wrong type, never pushed). The rider books A → F, MINI.
+
+| Step | Operation | Heap after | Offer goes to |
+|---|---|---|---|
+| 1 | push (8, D), push (10, E) | (8,D), (10,E) | – |
+| 2 | popMin → D | (10,E) | Driver D |
+| 3 | D rejects → popMin → E | empty | Driver E |
+| 4 | E accepts | heap deleted | ride ASSIGNED |
+
+**Expected output:** E drives. Fare = 120 + 40 × 13 = **Rs 640**, and 2 offers were made.
+
+### Candidate case 2: a driver who is no longer free is skipped (lazy deletion)
+Test: `offer_skips_unavailable_driver`
+
+Free MINI drivers at D (8), E (10) and F (13). While D holds the offer, E goes offline. We do **not** search the heap to delete E, because that would be O(n). E stays inside and is checked when popped, the same idea as stale entries in Dijkstra.
+
+| Step | Operation | Heap after | Note |
+|---|---|---|---|
+| 1 | build | (8,D), (10,E), (13,F) | |
+| 2 | popMin → D, offer | (10,E), (13,F) | |
+| 3 | E goes offline | (10,E), (13,F) | heap not touched |
+| 4 | D rejects → popMin → E | (13,F) | E is OFFLINE → **skipped** |
+| 5 | popMin → F, offer | empty | |
+| 6 | F rejects | empty | ride joins the waiting queue |
+
+**Expected output:** the trace shows "Skipped Driver E (no longer available)", and the ride ends up in the waiting queue.
+
+### Candidate case 3: offer timeout
+Test: `offer_timeout`
+
+The offer to D schedules an OFFER_TIMEOUT event 30 s later in the event heap. At 29 s nothing has happened yet. At 31 s the event is popped, D is treated as if he rejected, and E gets the offer. If D presses Accept now he gets `NO_OFFER`.
+
+### Waiting queue: served when a driver comes online
+Test: `waiting_queue_served_when_driver_online`
+
+No drivers are online. Ride 1 (MINI) and ride 2 (AC) are booked, so the waiting queue is [ride 1, ride 2].
+
+1. An AC driver goes online. The queue is checked from the front. Ride 1 needs a MINI, so it cannot use him and keeps its place. Ride 2 gets the offer and is removed. Queue: [ride 1].
+2. A MINI driver goes online. Ride 1 is at the front, so it is dequeued and offered to him. Queue: empty.
+
+## 7. Stack (admin undo)
+
+Every traffic or block change pushes the **old** state of the road. Undo pops the top change and puts that old state back, so the last change is undone first.
+
+### Stack case 1: block two roads, undo twice
+Test: `stack_undo_two_blocks`
+
+| Step | Operation | Stack (top first) | Graph |
+|---|---|---|---|
+| 1 | push (D-E, open), block D-E | [D-E] | D-E blocked |
+| 2 | push (B-D, open), block B-D | [B-D, D-E] | A → F is now A C E F = **15 km** |
+| 3 | pop → B-D | [D-E] | B-D open again |
+| 4 | pop → D-E | [] | D-E open again |
+| 5 | pop | [] | returns `false` (nothing to undo) |
+
+### Stack case 2: traffic, then a block, undone in reverse order
+Test: `road_undo_order`
+
+Set A-C to 3x traffic, then block B-D. The stack is [B-D, A-C]. The first undo opens B-D again, while A-C is still 3x. The second undo sets A-C back to 1x. In the app, an empty stack gives `NOTHING_TO_UNDO` (test `road_block_reroutes_and_undo`).
+
+## 8. Approval queue (drivers waiting for the admin)
+Test: `accounts_approval_queue`
+
+| Step | Operation | Queue (front → rear) |
+|---|---|---|
+| 1 | Bilal, Omar and Usman register | Bilal → Omar → Usman |
+| 2 | approve Omar (`removeById` from the middle) | Bilal → Usman |
+| 3 | reject Bilal (front) | Usman |
+| 4 | approve Omar again | `NOT_PENDING`, queue unchanged |

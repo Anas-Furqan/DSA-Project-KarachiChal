@@ -1,6 +1,6 @@
 # Time Complexity
 
-Symbols: **V** = areas (30), **E** = roads (51), **n** = items in the structure, **L** = length of the text, **k** = results returned, **D** = drivers (40), **R** = rides so far, **deg** = number of roads at one area.
+Symbols: **V** = areas (30), **E** = roads (51), **n** = items in the structure, **L** = length of the text, **k** = results returned, **D** = registered drivers, **R** = rides so far, **q** = rides in the waiting queue, **c** = candidates in one ride's heap, **deg** = number of roads at one area.
 
 ## Graph (adjacency list): `backend/ds/Graph`
 
@@ -32,7 +32,9 @@ A binary heap in a dynamic array (`new` + double when full).
 | grow | O(n), amortised O(1) per push | copy into an array twice the size |
 | itemAt (snapshot) | O(1) each | the inspector draws the array as it is |
 
-**Why a heap:** a sorted array has O(1) pop but O(n) insert, and an unsorted list has O(1) insert but O(n) pop. Dijkstra and the event scheduler mix pushes and pops, and the heap does both in O(log n).
+Used three ways: (a) the Dijkstra frontier, (b) the **candidate drivers of a booking**, keyed by distance (built once, then the next driver is one `popMin`), and (c) the event scheduler (offer timeout, car reached pickup, car reached drop), keyed by time.
+
+**Why a heap:** a sorted array has O(1) pop but O(n) insert, and an unsorted list has O(1) insert but O(n) pop. Dijkstra and the event scheduler mix pushes and pops, and the heap does both in O(log n). For candidates, re-running a nearest-driver search after every reject would cost a full Dijkstra each time. The heap makes the next driver O(log c).
 
 ## Linked Queue: `backend/ds/LinkedQueue`
 
@@ -44,7 +46,9 @@ A binary heap in a dynamic array (`new` + double when full).
 | removeById (cancel) | O(n) | walk to find the node, then unlink in O(1) |
 | contains | O(n) | walk |
 
-**Why a linked queue:** FIFO is fair to riders. Both ends are O(1) with no shifting and no fixed size, and a cancelled ride can be unlinked from the middle without moving the others.
+Used for (a) rides waiting for a driver and (b) drivers waiting for admin approval, plus BFS.
+
+**Why a linked queue:** FIFO is fair to riders and to new drivers. Both ends are O(1) with no shifting and no fixed size, and a cancelled ride can be unlinked from the middle without moving the others.
 
 ## Hash Table (separate chaining): `backend/ds/HashTable`
 
@@ -60,7 +64,7 @@ String keys (integer keys are stored as text), int values. Buckets are an array 
 | loadFactor / size | O(1) | counters |
 | longestChain | O(n + buckets) | for the inspector only |
 
-Where it is used: drivers by id, rides by id, riders by name, area name → id, free drivers per (area, type), pending requests per area (surge demand), requests per area (analytics).
+Where it is used: accounts by phone (login in O(1)), sessions (token → user), drivers / riders / rides by id (id → slot in their array), plate numbers (duplicate check when a driver registers), area name → id, and waiting requests per area (surge demand).
 
 **Why a hash table:** these are all "look up by key" questions. A BST would be O(log n), a hash table is O(1) on average.
 
@@ -84,6 +88,7 @@ Where it is used: drivers by id, rides by id, riders by name, area name → id, 
 | remove | O(log n) | BST delete + rebalance on the way up |
 | contains | O(log n) | height is at most about 1.44 log₂ n |
 | topN(N) | O(log n + N) | in-order walk that stops after N |
+| rangeQuery(min, max) | O(log n + k) | in-order walk that skips whole subtrees outside the range (admin rating filter) |
 | rotation | O(1) | changes three pointers and two heights |
 | rating update | O(log n) | remove the old key + insert the new key |
 
@@ -98,29 +103,61 @@ Where it is used: drivers by id, rides by id, riders by name, area name → id, 
 | traverse (history) | O(n) | head → tail = newest → oldest |
 | remove / contains | O(n) | walk |
 
-Used for each rider's history (newest first) and for the list of active ride ids.
+Used for each rider's and driver's ride history (newest first), each driver's notifications, the list of active ride ids, and the drivers who declined one ride.
 
 ## Algorithms
 
 | Algorithm | Big-O | Notes |
 |---|---|---|
 | Dijkstra shortestPath | O((V + E) log V) | each road can push at most once from each side, and every push/pop is O(log) on the heap. Stops early when the target is popped |
-| Dijkstra findNearest (driver) | O((V + E) log V) worst case | stops at the first popped area where the free-driver hash table says count > 0 (O(1) average check per pop) |
+| Dijkstra allDistances | O((V + E) log V) | same loop with no target, settles every area. Used once per booking for the candidate heap |
 | Dijkstra traceSteps (dry run) | O((V + E) log V) time, O(steps × (V + heap)) memory | saves the distance table and heap for every pop |
 | BFS hopsFrom / isReachable | O(V + E) | our LinkedQueue + a plain `int hops[]` visited array |
 | BFS sumWithinHops (surge supply) | O(V + E) | stops expanding at depth 2 |
 | Surge recompute (each tick) | O(V × (V + E)) worst case | one BFS per area, but only for areas where someone is waiting |
 | Fare | O(1) | (base + perKm × km) × surge |
 
-## Dispatcher operations
+## Stack: `backend/ds/Stack`
 
-| Operation | Big-O |
-|---|---|
-| requestRide | O(L) name check + 2 × Dijkstra + O(1) hash work + O(D) to pick the best-rated driver in the nearest area |
-| cancelRide | O(1) average lookup, + O(q) to unlink a waiting ride, + processQueue if a driver became free |
-| rateRide | O(1) lookup + O(log D) AVL update |
-| processQueue | O(q × (V + E) log V): every waiting ride is retried once, in FIFO order |
-| onRoadChanged | O(A × (V + E) log V) for A active rides that use the road |
-| handleEvent (scheduler tick) | O(k log n) for k due events |
-| analytics | O(R + D + 5V) (top 5 areas found by 5 linear scans) |
-| leaderboard | O(log D + 10) |
+A linked stack of `RoadChange` nodes (road id, old traffic, old blocked, new traffic, new blocked).
+
+| Operation | Big-O | Why |
+|---|---|---|
+| push | O(1) | new node on top |
+| pop | O(1) | unlink the top |
+| peek / size / isEmpty | O(1) | pointer / counter |
+
+**Why a stack:** undo always reverses the most recent change first (last in, first out). An array would also work, but a linked stack has no size limit and no resizing.
+
+## Storage (JSON files): `backend/core/Storage`
+
+| Operation | Big-O | Why |
+|---|---|---|
+| readArray (startup) | O(file size) | read once, then every record is inserted into our data structures |
+| writeArray (after a change) | O(n) for n records | write `file.tmp`, then rename it over the real file |
+
+Files are only for saving. No search ever reads a file: logins use the phone hash table, rides use the ride hash table, and so on.
+
+## Trace log: `backend/core/TraceLog`
+
+A ring buffer in a fixed array of 400 entries. `addAll` is O(k) for k new entries. When the buffer is full the oldest entry is overwritten in O(1), with no shifting.
+
+## Ride system operations
+
+| Operation | Big-O | Notes |
+|---|---|---|
+| register rider / driver | O(L) | name/phone checks + O(1) average hash lookups for phone and plate + save the file O(n) |
+| login | O(L) | phone hash lookup + password hash (1000 rounds, constant) + session insert |
+| check session (every request) | O(1) average | token → user hash table |
+| approve / reject driver | O(p) | `removeById` in the approval queue of p pending drivers |
+| quote | O((V + E) log V) | one Dijkstra |
+| book | O((V + E) log V + D log D) | Dijkstra for the trip + `allDistances` from the pickup + push every free driver of that type into the candidate heap |
+| next offer (reject / timeout) | O(log c) per pop | `popMin`; drivers who are no longer free are skipped (lazy deletion) |
+| accept | O((V + E) log V) | Dijkstra from the driver to the pickup |
+| driver becomes free (online / trip done) | O(q × ((V + E) log V + D log D)) worst case | walks the waiting queue from the front until one ride can be offered |
+| cancel | O(1) average, + O(q) if it was in the waiting queue | |
+| rate | O(log D) | AVL delete + insert |
+| road change / undo | O(1) stack + O(A × (V + E) log V) | re-route the A active rides that use that road |
+| clock tick | O(k log n) for k due events | pop the event heap while the root time ≤ now |
+| analytics | O(R + D + 5V) | one pass over the rides, top 5 areas by 5 linear scans |
+| leaderboard | O(log D + 10) | AVL topN |
