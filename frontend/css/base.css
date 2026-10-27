@@ -217,3 +217,49 @@ table.list tr:last-child td { border-bottom: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* area search suggestions */
+.search-wrap { position: relative; }
+.suggestions {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 2000; margin: 0; padding: 4px;
+  list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow); display: none;
+}
+.suggestions.open { display: block; }
+.suggestions li { padding: 8px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
+.suggestions li.active, .suggestions li:hover { background: var(--accent-soft); }
+.suggestions li.none { color: var(--faint); cursor: default; background: none; }
+
+/* choice cards (ride types, vehicle types) */
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.choice {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px;
+  border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer;
+  transition: border-color 150ms var(--ease), background 150ms var(--ease);
+}
+.choice:hover { border-color: var(--faint); }
+.choice.active { border-color: var(--accent); background: var(--accent-soft); }
+.choice b { font-size: 15px; }
+.choice span { font-size: 13px; color: var(--muted); }
+
+/* step header inside a card */
+.step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.step-head .back { margin-left: -8px; }
+.step-count { margin-left: auto; font-size: 12px; color: var(--faint); }
+
+/* big status block with a pulsing dot */
+.status-block { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 12px; background: var(--surface-2); }
+.pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); position: relative; flex-shrink: 0; }
+.pulse::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: ping 1.6s var(--ease) infinite; }
+@keyframes ping { 0% { transform: scale(0.5); opacity: 0.8; } 100% { transform: scale(1.4); opacity: 0; } }
+
+.person { display: flex; gap: 12px; align-items: center; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; }
+.stars { display: flex; gap: 6px; justify-content: center; }
+.stars button { font-size: 30px; line-height: 1; background: none; border: none; cursor: pointer; color: var(--border); transition: color 120ms, transform 120ms; }
+.stars button.on { color: #e3a008; }
+.stars button:hover { transform: scale(1.12); }
+.history-item { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.history-item:last-child { border-bottom: none; }
+.big-number { font-size: 28px; font-weight: 700; }
+@media (max-width: 560px) { .choices { grid-template-columns: 1fr; } }

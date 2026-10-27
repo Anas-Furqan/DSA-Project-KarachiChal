@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KarachiChal Rider</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/base.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>Rider</small></span></a>
+    <div class="spacer"></div>
+    <span class="who" id="whoName"></span>
+    <button class="btn ghost" id="historyBtn" hidden>My rides</button>
+    <button class="btn ghost" id="logoutBtn" hidden>Log out</button>
+    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+  </header>
+
+  <main class="page">
+    <!-- login / register -->
+    <section id="authView" class="narrow" hidden>
+      <div class="card fade-in">
+        <div class="tabs">
+          <button class="tab active" data-auth-tab="login">Log in</button>
+          <button class="tab" data-auth-tab="register">Create account</button>
+        </div>
+        <form id="loginForm" class="stack">
+          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
+          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password"></div>
+          <button class="btn primary block" type="submit">Log in</button>
+        </form>
+        <form id="registerForm" class="stack" hidden>
+          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40"></div>
+          <div class="field"><label for="regPhone">Phone</label><input class="input" id="regPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
+          <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password"><span class="hint">At least 6 characters</span></div>
+          <button class="btn primary block" type="submit">Create account</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="appView" hidden>
+      <div class="split">
+        <div class="card" id="flowCard">
+          <!-- 1. where to -->
+          <div class="step" data-step="where">
+            <div class="step-head"><h2>Where to?</h2><span class="step-count">Step 1 of 3</span></div>
+            <div class="stack">
+              <div class="field"><label for="pickupInput">Pickup</label><input class="input" id="pickupInput" placeholder="Search area, e.g. Saddar"></div>
+              <div class="field"><label for="dropInput">Drop</label><input class="input" id="dropInput" placeholder="Search area, e.g. Clifton"></div>
+              <p class="hint">You can also click two areas on the map.</p>
+              <button class="btn primary block big" id="quoteBtn">See prices</button>
+            </div>
+          </div>
+
+          <!-- 2. choose ride -->
+          <div class="step" data-step="choose" hidden>
+            <div class="step-head"><button class="btn ghost icon-btn back" data-back="where" aria-label="Back">←</button><h2>Choose a ride</h2><span class="step-count">Step 2 of 3</span></div>
+            <div class="stack">
+              <p class="muted" id="routeText"></p>
+              <div class="choices" id="rideTypes">
+                <button class="choice" data-type="BIKE"><b>Bike</b><span data-fare="BIKE">–</span></button>
+                <button class="choice active" data-type="MINI"><b>Mini</b><span data-fare="MINI">–</span></button>
+                <button class="choice" data-type="AC"><b>AC Car</b><span data-fare="AC">–</span></button>
+              </div>
+              <p class="hint" id="surgeText"></p>
+              <button class="btn primary block big" id="bookBtn">Book ride</button>
+            </div>
+          </div>
+
+          <!-- 3. live ride -->
+          <div class="step" data-step="live" hidden>
+            <div class="step-head"><h2 id="liveTitle">Finding your driver</h2><span class="step-count">Step 3 of 3</span></div>
+            <div class="stack">
+              <div class="status-block"><span class="pulse"></span><div><b id="liveStatus">Contacting the nearest driver…</b><p class="muted small" id="liveDetail"></p></div></div>
+              <div class="person" id="driverBox" hidden>
+                <div class="avatar" id="driverInitials">?</div>
+                <div class="grow"><b id="driverName"></b><p class="muted small" id="driverMeta"></p></div>
+                <div style="text-align:right"><b id="etaText"></b><p class="muted small" id="etaLabel"></p></div>
+              </div>
+              <dl class="kv">
+                <dt>Route</dt><dd id="liveRoute"></dd>
+                <dt>Fare</dt><dd id="liveFare"></dd>
+              </dl>
+              <button class="btn danger block" id="cancelBtn">Cancel ride</button>
+            </div>
+          </div>
+
+          <!-- 4. rate -->
+          <div class="step" data-step="rate" hidden>
+            <div class="step-head"><h2>You have arrived</h2></div>
+            <div class="stack" style="text-align:center">
+              <p class="muted" id="rateText"></p>
+              <p class="big-number" id="rateFare"></p>
+              <p>How was your driver?</p>
+              <div class="stars" id="stars">
+                <button data-star="1" aria-label="1 star">★</button><button data-star="2" aria-label="2 stars">★</button><button data-star="3" aria-label="3 stars">★</button><button data-star="4" aria-label="4 stars">★</button><button data-star="5" aria-label="5 stars">★</button>
+              </div>
+              <button class="btn ghost" id="skipRateBtn">Skip</button>
+            </div>
+          </div>
+
+          <!-- history -->
+          <div class="step" data-step="history" hidden>
+            <div class="step-head"><button class="btn ghost icon-btn back" data-back="where" aria-label="Back">←</button><h2>My rides</h2></div>
+            <div id="historyList"></div>
+          </div>
+        </div>
+        <div class="map" id="map"></div>
+      </div>
+    </section>
+
+    <details class="how"><summary>How this works</summary><p>Area search uses a Trie · Routes, distance and fares use the Graph with Dijkstra · Drivers are offered your ride nearest first from a Min-Heap · Your ride history is a Linked List.</p></details>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="js/common/api.js"></script>
+  <script src="js/common/auth.js"></script>
+  <script src="js/common/areasearch.js"></script>
+  <script src="js/common/citymap.js"></script>
+  <script src="js/rider.js"></script>
+</body>
+</html>
