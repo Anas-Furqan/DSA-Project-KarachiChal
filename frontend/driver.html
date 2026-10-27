@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KarachiChal Driver</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/driver.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>Driver</small></span></a>
+    <div class="spacer"></div>
+    <span class="who" id="whoName"></span>
+    <button class="btn ghost" id="logoutBtn" hidden>Log out</button>
+    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+  </header>
+
+  <main class="page">
+    <section id="authView" class="narrow" hidden>
+      <div class="card fade-in">
+        <div class="tabs">
+          <button class="tab active" data-auth-tab="login">Log in</button>
+          <button class="tab" data-auth-tab="register">Register as driver</button>
+        </div>
+        <form id="loginForm" class="stack">
+          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
+          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password"></div>
+          <button class="btn primary block" type="submit">Log in</button>
+        </form>
+        <form id="registerForm" class="stack" hidden>
+          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40"></div>
+          <div class="field"><label for="regPhone">Phone</label><input class="input" id="regPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
+          <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password"><span class="hint">At least 6 characters</span></div>
+          <div class="field"><label>Vehicle</label>
+            <div class="choices" id="vehicleChoices">
+              <button type="button" class="choice" data-type="BIKE"><b>Bike</b></button>
+              <button type="button" class="choice active" data-type="MINI"><b>Mini</b></button>
+              <button type="button" class="choice" data-type="AC"><b>AC Car</b></button>
+            </div>
+          </div>
+          <div class="field"><label for="regPlate">Plate number</label><input class="input" id="regPlate" name="plate" placeholder="KHI-1234" maxlength="12"></div>
+          <div class="field"><label for="regHome">Home area</label><input class="input" id="regHome" placeholder="Search area"></div>
+          <button class="btn primary block" type="submit">Register</button>
+          <p class="hint">An admin has to approve your account before you can go online.</p>
+        </form>
+      </div>
+    </section>
+
+    <section id="appView" hidden>
+      <div class="stats" id="stats">
+        <div class="card flat stat"><span class="muted small">Earnings today</span><b id="statToday">Rs 0</b></div>
+        <div class="card flat stat"><span class="muted small">Rating</span><b id="statRating">New</b></div>
+        <div class="card flat stat"><span class="muted small">Trips</span><b id="statTrips">0</b></div>
+        <div class="card flat stat"><span class="muted small">Vehicle</span><b id="statVehicle">–</b></div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="home">Home</button>
+        <button class="tab" data-tab="history">History</button>
+      </div>
+
+      <div data-tab-body="home">
+        <!-- waiting for approval / rejected -->
+        <div class="card notice" id="pendingCard" hidden>
+          <h2 id="pendingTitle">Waiting for approval</h2>
+          <p class="muted" id="pendingText">An admin will review your registration soon. This page updates by itself.</p>
+        </div>
+
+        <div class="split" id="workArea" hidden>
+          <div class="stack">
+            <!-- online toggle -->
+            <div class="card" id="statusCard">
+              <div class="row">
+                <div class="grow"><h2 id="statusTitle">You are offline</h2><p class="muted small" id="statusText">Go online to receive ride offers.</p></div>
+                <button class="toggle" id="onlineToggle" role="switch" aria-checked="false" aria-label="Online"><span></span></button>
+              </div>
+              <div class="field" id="areaField" style="margin-top:16px">
+                <label for="areaInput">Where are you now?</label>
+                <input class="input" id="areaInput" placeholder="Search area">
+              </div>
+            </div>
+
+            <!-- offer -->
+            <div class="card offer" id="offerCard" hidden>
+              <div class="row"><h2 class="grow">New ride offer</h2><b id="offerFare"></b></div>
+              <p id="offerRoute"></p>
+              <p class="muted small" id="offerMeta"></p>
+              <div class="countdown"><span id="offerBar"></span></div>
+              <p class="muted small" id="offerLeft"></p>
+              <div class="row">
+                <button class="btn" id="rejectBtn">Reject</button>
+                <button class="btn primary grow" id="acceptBtn">Accept</button>
+              </div>
+            </div>
+
+            <!-- trip -->
+            <div class="card" id="tripCard" hidden>
+              <div class="row"><h2 class="grow" id="tripTitle">Go to pickup</h2><span class="badge blue" id="tripBadge"></span></div>
+              <dl class="kv" style="margin:14px 0">
+                <dt>Rider</dt><dd id="tripRider"></dd>
+                <dt>Pickup</dt><dd id="tripPickup"></dd>
+                <dt>Drop</dt><dd id="tripDrop"></dd>
+                <dt>Fare</dt><dd id="tripFare"></dd>
+              </dl>
+              <p class="muted small" id="tripEta"></p>
+              <button class="btn primary block big" id="nextBtn" style="margin-top:12px">Arrived</button>
+            </div>
+
+            <div class="card flat">
+              <h3>Notifications</h3>
+              <div id="notes" class="notes"></div>
+            </div>
+          </div>
+          <div class="map" id="map"></div>
+        </div>
+      </div>
+
+      <div data-tab-body="history" hidden>
+        <div class="card"><div id="historyList"></div></div>
+      </div>
+    </section>
+
+    <details class="how"><summary>How this works</summary><p>Your login is checked with a Hash Table · new drivers wait in a Queue for approval · offers come from a Min-Heap of drivers sorted by distance (Dijkstra) · your trips and notifications are Linked Lists · your rating is stored in an AVL tree.</p></details>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="js/common/api.js"></script>
+  <script src="js/common/auth.js"></script>
+  <script src="js/common/areasearch.js"></script>
+  <script src="js/common/citymap.js"></script>
+  <script src="js/driver.js"></script>
+</body>
+</html>
