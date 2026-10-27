@@ -1,4 +1,6 @@
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -7,6 +9,7 @@
 #include "core/Dijkstra.h"
 #include "core/Models.h"
 #include "core/RideSystem.h"
+#include "core/Storage.h"
 #include "core/SurgeEngine.h"
 #include "ds/AVLTree.h"
 #include "ds/Graph.h"
@@ -870,6 +873,78 @@ void testSurgeBfsTwoHops() {
     CHECK(s.multiplierAt(99) == 1.0);
 }
 
+// ------------------------------------------------------------- Storage
+
+void writeRawFile(string path, string text) {
+    ofstream out(path.c_str());
+    out << text;
+}
+
+void removeTestFiles(string path) {
+    remove(path.c_str());
+    remove((path + ".tmp").c_str());
+    remove((path + ".bad").c_str());
+}
+
+void testStorageSaveAndReload() {
+    string path = "build/test_store.json";
+    removeTestFiles(path);
+    json data = json::array();
+    for (int i = 0; i < 3; i++) {
+        json row;
+        row["id"] = i + 1;
+        row["name"] = "Driver " + to_string(i + 1);
+        row["rating"] = 4.5;
+        data.push_back(row);
+    }
+    CHECK(Storage::writeArray(path, data));
+    CHECK(!Storage::fileExists(path + ".tmp"));
+    string warning;
+    json loaded = Storage::readArray(path, warning);
+    CHECK(warning.empty());
+    CHECK(loaded == data);
+    CHECK(Storage::writeArray(path, json::array()));
+    CHECK(Storage::readArray(path, warning).size() == 0);
+    removeTestFiles(path);
+}
+
+void testStorageMissingFile() {
+    string path = "build/test_missing.json";
+    removeTestFiles(path);
+    string warning;
+    json loaded = Storage::readArray(path, warning);
+    CHECK(loaded.is_array() && loaded.size() == 0);
+    CHECK(!warning.empty());
+    CHECK(Storage::fileExists(path));
+    removeTestFiles(path);
+}
+
+void testStorageCorruptedFile() {
+    string path = "build/test_bad.json";
+    removeTestFiles(path);
+    writeRawFile(path, "[{\"id\": 1, \"name\": \"Ali\"},\n{\"id\": 2, broken line here\n");
+    string warning;
+    json loaded = Storage::readArray(path, warning);
+    CHECK(loaded.size() == 0);
+    CHECK(warning.find(".bad") != string::npos);
+    CHECK(Storage::fileExists(path + ".bad"));
+    CHECK(Storage::readArray(path, warning).size() == 0 && warning.empty());
+    writeRawFile(path, "{\"not\": \"an array\"}");
+    CHECK(Storage::readArray(path, warning).size() == 0 && !warning.empty());
+    removeTestFiles(path);
+}
+
+void testStorageRecoversTmpFile() {
+    string path = "build/test_tmp.json";
+    removeTestFiles(path);
+    writeRawFile(path + ".tmp", "[{\"id\": 7}]");
+    string warning;
+    json loaded = Storage::readArray(path, warning);
+    CHECK(loaded.size() == 1 && loaded[0]["id"] == 7);
+    CHECK(!Storage::fileExists(path + ".tmp"));
+    removeTestFiles(path);
+}
+
 // ---------------------------------------------------------- RideSystem
 
 void testRideSystemClock() {
@@ -950,6 +1025,10 @@ int main() {
     runTest("event_order_ties", testEventOrderTies);
     runTest("surge_multiplier_steps", testSurgeMultiplierSteps);
     runTest("surge_bfs_two_hops", testSurgeBfsTwoHops);
+    runTest("storage_save_and_reload", testStorageSaveAndReload);
+    runTest("storage_missing_file", testStorageMissingFile);
+    runTest("storage_corrupted_file", testStorageCorruptedFile);
+    runTest("storage_recovers_tmp_file", testStorageRecoversTmpFile);
     runTest("ride_system_clock", testRideSystemClock);
     runTest("trace_cap", testTraceCap);
 
