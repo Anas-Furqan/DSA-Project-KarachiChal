@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KarachiChal Admin</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>Admin</small></span></a>
+    <div class="spacer"></div>
+    <span class="who" id="whoName"></span>
+    <button class="btn ghost" id="logoutBtn" hidden>Log out</button>
+    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+  </header>
+
+  <section id="authView" class="page narrow" hidden>
+    <div class="card fade-in">
+      <h2 style="margin-bottom:16px">Admin login</h2>
+      <form id="loginForm" class="stack">
+        <div class="field"><label for="loginPhone">Username</label><input class="input" id="loginPhone" name="phone" placeholder="admin"></div>
+        <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password"></div>
+        <button class="btn primary block" type="submit">Log in</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="appView" class="admin" hidden>
+    <nav class="sidebar" id="sidebar">
+      <button class="nav active" data-section="dashboard">Dashboard</button>
+      <button class="nav" data-section="approvals">Driver approvals <span class="count" id="navPending"></span></button>
+      <button class="nav" data-section="drivers">Drivers</button>
+      <button class="nav" data-section="rides">Rides</button>
+      <button class="nav" data-section="roads">Roads</button>
+      <button class="nav" data-section="leaderboard">Leaderboard</button>
+      <button class="nav" data-section="analytics">Analytics</button>
+      <button class="nav" data-section="demo">Demo tools</button>
+    </nav>
+
+    <main class="admin-main">
+      <section data-section-body="dashboard">
+        <h1>Dashboard</h1>
+        <div class="tiles">
+          <div class="card flat tile"><span>Online drivers</span><b id="cOnline">0</b></div>
+          <div class="card flat tile"><span>Active rides</span><b id="cActive">0</b></div>
+          <div class="card flat tile"><span>Waiting for a driver</span><b id="cWaiting">0</b></div>
+          <div class="card flat tile"><span>Pending approvals</span><b id="cPending">0</b></div>
+        </div>
+        <div class="map tall" id="liveMap"></div>
+        <p class="hint" style="margin-top:8px">Green cars are free, amber cars have an offer, blue cars are on a ride. Amber circles are surge zones.</p>
+      </section>
+
+      <section data-section-body="approvals" hidden>
+        <h1>Driver approvals</h1>
+        <p class="muted">Oldest registration first. Approved drivers can go online.</p>
+        <div class="card" style="margin-top:16px"><div id="approvalList"></div></div>
+      </section>
+
+      <section data-section-body="drivers" hidden>
+        <h1>Drivers</h1>
+        <div class="row wrap filters">
+          <input class="input" id="driverSearch" placeholder="Search name, phone or plate" style="max-width:280px">
+          <label class="muted small">Rating from</label>
+          <input class="input" id="minRating" type="number" min="1" max="5" step="0.1" placeholder="1.0" style="width:90px">
+          <label class="muted small">to</label>
+          <input class="input" id="maxRating" type="number" min="1" max="5" step="0.1" placeholder="5.0" style="width:90px">
+          <button class="btn" id="driverFilterBtn">Apply</button>
+          <button class="btn ghost" id="driverClearBtn">Clear</button>
+        </div>
+        <p class="hint" id="driverHint"></p>
+        <div class="card" style="margin-top:12px"><div id="driverTable"></div></div>
+      </section>
+
+      <section data-section-body="rides" hidden>
+        <h1>Rides</h1>
+        <div class="row wrap filters">
+          <select class="input" id="rideStatus" style="max-width:220px">
+            <option value="">All rides</option>
+            <option value="WAITING">Waiting</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="ARRIVED">Arrived</option>
+            <option value="IN_PROGRESS">In progress</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+        <div class="card" style="margin-top:12px"><div id="rideTable"></div></div>
+      </section>
+
+      <section data-section-body="roads" hidden>
+        <h1>Roads</h1>
+        <p class="muted">Click a road on the map to add traffic or block it. Active rides are re-routed straight away.</p>
+        <div class="split roads-split">
+          <div class="stack">
+            <div class="card" id="roadCard">
+              <h3 id="roadTitle">No road selected</h3>
+              <p class="muted small" id="roadInfo">Click a road on the map.</p>
+              <div class="choices" id="trafficChoices" style="margin-top:14px">
+                <button class="choice" data-factor="1"><b>Normal</b><span>1x</span></button>
+                <button class="choice" data-factor="2"><b>Busy</b><span>2x</span></button>
+                <button class="choice" data-factor="3"><b>Jam</b><span>3x</span></button>
+              </div>
+              <button class="btn block" id="blockBtn" style="margin-top:12px" disabled>Block road</button>
+            </div>
+            <div class="card">
+              <div class="row"><h3 class="grow">Undo</h3><span class="badge" id="undoCount">0 changes</span></div>
+              <p class="muted small" style="margin:8px 0 12px" id="undoText">Each change is saved, so you can undo it.</p>
+              <button class="btn block" id="undoBtn">Undo last change</button>
+            </div>
+          </div>
+          <div class="map tall" id="roadMap"></div>
+        </div>
+      </section>
+
+      <section data-section-body="leaderboard" hidden>
+        <h1>Leaderboard</h1>
+        <p class="muted">Top 10 rated drivers.</p>
+        <div class="card" style="margin-top:16px"><div id="leaderTable"></div></div>
+      </section>
+
+      <section data-section-body="analytics" hidden>
+        <h1>Analytics</h1>
+        <div class="tiles">
+          <div class="card flat tile"><span>Total rides</span><b id="aTotal">0</b></div>
+          <div class="card flat tile"><span>Completed</span><b id="aCompleted">0</b></div>
+          <div class="card flat tile"><span>Cancelled</span><b id="aCancelled">0</b></div>
+          <div class="card flat tile"><span>Avg wait for pickup</span><b id="aWait">–</b></div>
+          <div class="card flat tile"><span>Avg fare</span><b id="aFare">–</b></div>
+          <div class="card flat tile"><span>Top earner</span><b id="aTop" class="small-b">–</b></div>
+        </div>
+        <div class="charts">
+          <div class="card"><h3>Rides by hour of day</h3><div class="chart-box"><canvas id="chartHours"></canvas></div></div>
+          <div class="card"><h3>Rides by type</h3><div class="chart-box"><canvas id="chartTypes"></canvas></div></div>
+          <div class="card"><h3>Busiest pickup areas</h3><div class="chart-box"><canvas id="chartBusiest"></canvas></div></div>
+        </div>
+      </section>
+
+      <section data-section-body="demo" hidden>
+        <h1>Demo tools</h1>
+        <p class="muted">Only for showing the queue, heap and surge with more data. Demo drivers accept and drive by themselves.</p>
+        <details class="card demo" style="margin-top:16px">
+          <summary><b>Show demo tools</b></summary>
+          <div class="stack" style="margin-top:16px">
+            <div class="row wrap"><button class="btn" id="demoDriversBtn">Add 10 demo drivers</button><button class="btn" id="demoRidesBtn">Generate 5 ride requests</button></div>
+            <div class="field" style="max-width:320px">
+              <label for="demoSpeed">Demo speed: cars drive <b id="speedValue">10</b>x faster</label>
+              <input type="range" id="demoSpeed" min="1" max="60" value="10">
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <details class="how"><summary>How this works</summary><p>Approvals are a Queue · driver, ride and session lookups use Hash Tables · the rating filter and leaderboard use an AVL tree · road changes go on a Stack so they can be undone · re-routing uses Dijkstra on the Graph · surge zones use BFS.</p></details>
+    </main>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="js/common/api.js"></script>
+  <script src="js/common/auth.js"></script>
+  <script src="js/common/citymap.js"></script>
+  <script src="js/admin/admin.js"></script>
+  <script src="js/admin/people.js"></script>
+  <script src="js/admin/rides.js"></script>
+  <script src="js/admin/roads.js"></script>
+  <script src="js/admin/analytics.js"></script>
+</body>
+</html>

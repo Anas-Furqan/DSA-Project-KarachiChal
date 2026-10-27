@@ -1,0 +1,35 @@
+/* admin page only */
+.admin { display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 57px); }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; }
+.nav {
+  display: flex; align-items: center; justify-content: space-between; text-align: left; padding: 10px 12px;
+  border: none; border-radius: 9px; background: none; cursor: pointer; color: var(--muted); font-weight: 600;
+}
+.nav:hover { background: var(--surface-2); color: var(--text); }
+.nav.active { background: var(--accent-soft); color: var(--accent); }
+.nav .count:not(:empty) { background: var(--warn); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.admin-main { padding: 28px 32px 56px; max-width: 1200px; width: 100%; }
+.admin-main h1 { margin-bottom: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 16px 0 20px; }
+.tile { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.tile span { color: var(--muted); font-size: 13px; }
+.tile b { font-size: 24px; }
+.tile b.small-b { font-size: 15px; }
+.map.tall { height: 520px; }
+.filters { margin-top: 16px; }
+.roads-split { grid-template-columns: 320px 1fr; margin-top: 16px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chart-box { position: relative; height: 240px; margin-top: 12px; }
+.demo summary { cursor: pointer; }
+.road-hit { stroke: transparent; stroke-width: 16; cursor: pointer; fill: none; }
+.road.selected { stroke: var(--info); stroke-opacity: 1; stroke-width: 6; }
+.surge-zone { fill: #e3a008; fill-opacity: 0.18; stroke: #e3a008; stroke-width: 1.5; }
+.surge-zone.hot { fill: #c0392b; stroke: #c0392b; }
+
+@media (max-width: 900px) {
+  .admin { grid-template-columns: 1fr; }
+  .sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  .nav { white-space: nowrap; }
+  .admin-main { padding: 20px 16px 48px; }
+  .roads-split { grid-template-columns: 1fr; }
+}
