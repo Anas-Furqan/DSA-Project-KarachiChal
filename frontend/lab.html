@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KarachiChal DS Lab</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/lab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>DS Lab</small></span></a>
+    <div class="spacer"></div>
+    <span class="muted small">Live state of every data structure</span>
+    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+  </header>
+
+  <main class="page wide">
+    <div class="tabs lab-tabs">
+      <button class="tab active" data-lab="log">Live log</button>
+      <button class="tab" data-lab="heap">Event heap</button>
+      <button class="tab" data-lab="candidates">Candidate heaps</button>
+      <button class="tab" data-lab="queues">Queues</button>
+      <button class="tab" data-lab="hash">Hash tables</button>
+      <button class="tab" data-lab="trie">Trie</button>
+      <button class="tab" data-lab="avl">AVL tree</button>
+      <button class="tab" data-lab="stack">Undo stack</button>
+      <button class="tab" data-lab="dryrun">Dijkstra dry run</button>
+    </div>
+
+    <section data-lab-body="log">
+      <div class="lab-head"><div><h2>Live log</h2><p class="muted small">Every operation from the rider, driver and admin tabs, newest first.</p></div>
+        <select class="input" id="logFilter" style="max-width:200px"><option value="">All structures</option></select>
+        <button class="btn" id="logClear">Clear</button></div>
+      <div class="card flat log" id="logList"><p class="empty">Waiting for activity… do something in the rider, driver or admin tab.</p></div>
+    </section>
+
+    <section data-lab-body="heap" hidden>
+      <div class="lab-head"><div><h2>Event scheduler: Min-Heap by time</h2><p class="muted small">The root is the next event. Push and popMin are O(log n). Grey nodes are stale (their ride changed) and are skipped when popped.</p></div><span class="badge" id="heapStat"></span></div>
+      <div class="card flat viz" id="heapViz"></div>
+      <div class="array" id="heapArray"></div>
+    </section>
+
+    <section data-lab-body="candidates" hidden>
+      <div class="lab-head"><div><h2>Candidate drivers per ride: Min-Heap by distance</h2><p class="muted small">Built once per booking from one Dijkstra run. Reject or timeout only needs popMin. A driver who is no longer free is skipped when popped (lazy deletion).</p></div></div>
+      <div id="candidateList"></div>
+    </section>
+
+    <section data-lab-body="queues" hidden>
+      <div class="lab-head"><div><h2>Linked queues (FIFO)</h2><p class="muted small">Enqueue at the rear and dequeue at the front are O(1). Cancelling unlinks a node from the middle in O(n).</p></div></div>
+      <h3>Rides waiting for a driver</h3>
+      <div class="queue" id="waitingQueue"></div>
+      <h3 style="margin-top:24px">Drivers waiting for approval</h3>
+      <div class="queue" id="approvalQueue"></div>
+    </section>
+
+    <section data-lab-body="hash" hidden>
+      <div class="lab-head"><div><h2>Hash tables (separate chaining)</h2><p class="muted small">Find, insert and erase are O(1) on average. The table doubles and rehashes when the load passes 0.75.</p></div>
+        <select class="input" id="hashTable" style="max-width:220px">
+          <option value="drivers">Drivers by id</option><option value="rides">Rides by id</option><option value="riders">Riders by id</option>
+          <option value="phones">Accounts by phone</option><option value="plates">Drivers by plate</option><option value="sessions">Sessions by token</option>
+        </select></div>
+      <div class="hash-stats" id="hashStats"></div>
+      <div class="card flat viz" id="hashViz"></div>
+    </section>
+
+    <section data-lab-body="trie" hidden>
+      <div class="lab-head"><div><h2>Trie: area search</h2><p class="muted small">Walking the prefix is O(L), no matter how many names are stored.</p></div>
+        <input class="input" id="triePrefix" placeholder="Type a prefix, e.g. gul" style="max-width:240px"></div>
+      <p class="muted small" id="trieStat"></p>
+      <div class="card flat viz" id="trieViz"></div>
+    </section>
+
+    <section data-lab-body="avl" hidden>
+      <div class="lab-head"><div><h2>AVL tree: driver leaderboard</h2><p class="muted small">Key = (rating high first, driver id). Rating update = delete + insert, O(log n). bf = balance factor.</p></div><span class="badge" id="avlStat"></span></div>
+      <div class="card flat viz" id="avlViz"></div>
+      <div id="avlRotations" class="rotations"></div>
+    </section>
+
+    <section data-lab-body="stack" hidden>
+      <div class="lab-head"><div><h2>Undo stack: admin road changes</h2><p class="muted small">Every traffic or block change is pushed. Undo pops the top and restores the old state, O(1).</p></div><span class="badge" id="stackStat"></span></div>
+      <div class="stack-viz" id="stackViz"></div>
+    </section>
+
+    <section data-lab-body="dryrun" hidden>
+      <div class="lab-head"><div><h2>Dijkstra dry run</h2><p class="muted small">Step through every heap pop on the real map.</p></div></div>
+      <div class="dr-grid">
+        <div class="stack">
+          <div class="card flat stack">
+            <div class="row"><select class="input" id="drFrom"></select><span>→</span><select class="input" id="drTo"></select></div>
+            <button class="btn primary" id="drLoad">Run</button>
+            <div class="row"><button class="btn" id="drPrev" disabled>Prev</button><button class="btn" id="drPlay" disabled>Play</button><button class="btn" id="drNext" disabled>Next</button><span class="muted small grow" id="drStep" style="text-align:right"></span></div>
+            <p class="explain" id="drExplain">Pick two areas and press Run.</p>
+          </div>
+          <div class="dr-tables">
+            <div><h3>Distance table</h3><table class="list compact" id="drTable"></table></div>
+            <div><h3>Heap (sorted view)</h3><div id="drHeap" class="dr-heap"></div></div>
+          </div>
+        </div>
+        <div class="map tall" id="drMap"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="js/common/api.js"></script>
+  <script src="js/common/citymap.js"></script>
+  <script src="js/lab/lab.js"></script>
+  <script src="js/lab/trees.js"></script>
+  <script src="js/lab/lists.js"></script>
+  <script src="js/lab/dryrun.js"></script>
+</body>
+</html>
