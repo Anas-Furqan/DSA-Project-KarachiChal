@@ -203,6 +203,26 @@ int AVLTree::topN(int ratings[], int driverIds[], int n) const {
     return found;
 }
 
+// higher ratings are on the left, so skip subtrees that are fully outside [min, max]
+void AVLTree::collectRange(AVLNode* node, int minRating, int maxRating, int ratings[], int driverIds[], int& found,
+                           int maxOut) const {
+    if (node == NULL || found >= maxOut) return;
+    if (node->rating <= maxRating) collectRange(node->left, minRating, maxRating, ratings, driverIds, found, maxOut);
+    if (found < maxOut && node->rating >= minRating && node->rating <= maxRating) {
+        ratings[found] = node->rating;
+        driverIds[found] = node->driverId;
+        found++;
+    }
+    if (node->rating >= minRating) collectRange(node->right, minRating, maxRating, ratings, driverIds, found, maxOut);
+}
+
+int AVLTree::rangeQuery(int minRating, int maxRating, int ratings[], int driverIds[], int maxOut) const {
+    int found = 0;
+    if (minRating > maxRating) return 0;
+    collectRange(root, minRating, maxRating, ratings, driverIds, found, maxOut);
+    return found;
+}
+
 int AVLTree::size() const {
     return count;
 }

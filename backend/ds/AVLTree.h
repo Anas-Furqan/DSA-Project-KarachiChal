@@ -33,6 +33,7 @@ public:
     bool remove(int rating, int driverId);
     bool contains(int rating, int driverId) const;
     int topN(int ratings[], int driverIds[], int n) const;
+    int rangeQuery(int minRating, int maxRating, int ratings[], int driverIds[], int maxOut) const;
     int size() const;
     int height() const;
     void clear();
@@ -69,6 +70,7 @@ private:
     AVLNode* insertAt(AVLNode* node, int rating, int driverId, bool& inserted);
     AVLNode* removeAt(AVLNode* node, int rating, int driverId, bool& removed);
     void collectTop(AVLNode* node, int ratings[], int driverIds[], int& found, int n) const;
+    void collectRange(AVLNode* node, int minRating, int maxRating, int ratings[], int driverIds[], int& found, int maxOut) const;
     int exportNode(AVLNode* node, AVLViewNode out[], int& count, int maxNodes) const;
     bool validate(AVLNode* node, int& h) const;
     bool inOrderCheck(AVLNode* node, int& lastRating, int& lastId, bool& first) const;

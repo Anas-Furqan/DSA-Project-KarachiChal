@@ -695,6 +695,24 @@ void testAvlLargeStaysBalanced() {
     CHECK(t.isValidAVL());
 }
 
+void testAvlRangeQuery() {
+    AVLTree t;
+    int values[8] = {350, 480, 410, 500, 420, 390, 450, 420};
+    for (int i = 0; i < 8; i++) t.insert(values[i], i + 1);
+    int ratings[10];
+    int ids[10];
+    int n = t.rangeQuery(400, 450, ratings, ids, 10);
+    CHECK(n == 4);
+    CHECK(ratings[0] == 450 && ratings[1] == 420 && ratings[2] == 420 && ratings[3] == 410);
+    CHECK(ids[1] == 5 && ids[2] == 8);
+    CHECK(t.rangeQuery(100, 500, ratings, ids, 10) == 8);
+    CHECK(t.rangeQuery(100, 500, ratings, ids, 3) == 3 && ratings[0] == 500);
+    CHECK(t.rangeQuery(460, 470, ratings, ids, 10) == 0);
+    CHECK(t.rangeQuery(450, 400, ratings, ids, 10) == 0);
+    AVLTree empty;
+    CHECK(empty.rangeQuery(0, 500, ratings, ids, 10) == 0);
+}
+
 // ---------------------------------------------------------- LinkedList
 
 void testListPushFrontNewestFirst() {
@@ -1202,6 +1220,7 @@ int main() {
     runTest("avl_duplicate_ratings", testAvlDuplicateRatings);
     runTest("avl_delete_and_update", testAvlDeleteAndUpdate);
     runTest("avl_large_stays_balanced", testAvlLargeStaysBalanced);
+    runTest("avl_range_query", testAvlRangeQuery);
     runTest("list_push_front_newest_first", testListPushFrontNewestFirst);
     runTest("list_remove_and_empty", testListRemoveAndEmpty);
     runTest("list_large", testListLarge);
