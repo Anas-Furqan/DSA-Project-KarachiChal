@@ -5,9 +5,8 @@
 #include "core/BFS.h"
 #include "core/CityMap.h"
 #include "core/Dijkstra.h"
-#include "core/Dispatcher.h"
 #include "core/Models.h"
-#include "core/Simulator.h"
+#include "core/RideSystem.h"
 #include "core/SurgeEngine.h"
 #include "ds/AVLTree.h"
 #include "ds/Graph.h"
@@ -261,21 +260,21 @@ void testDijkstraSameNodeAndInvalid() {
     CHECK(!Dijkstra::shortestPath(empty, 0, 0).found);
 }
 
-void testDijkstraFindNearest() {
+void testDijkstraAllDistances() {
     Graph g;
     buildDryRunGraph(g);
-    HashTable freeCount;
-    freeCount.insert(freeKey(3, RideType::MINI), 1);
-    freeCount.insert(freeKey(4, RideType::MINI), 1);
-    freeCount.insert(freeKey(1, RideType::BIKE), 1);
-    int found = -1;
-    PathResult p = Dijkstra::findNearest(g, 0, freeCount, RideType::MINI, found);
-    CHECK(found == 3);
-    CHECK(nearlyEqual(p.distance, 8.0));
-    Dijkstra::findNearest(g, 0, freeCount, RideType::AC, found);
-    CHECK(found == -1);
-    Dijkstra::findNearest(g, 0, freeCount, RideType::BIKE, found);
-    CHECK(found == 1);
+    int gNode = g.addNode("G", 9, 9);
+    double dist[MAX_NODES];
+    Dijkstra::allDistances(g, 0, dist);
+    double expected[6] = {0, 3, 2, 8, 10, 13};
+    bool same = true;
+    for (int i = 0; i < 6; i++) {
+        if (!nearlyEqual(dist[i], expected[i])) same = false;
+    }
+    CHECK(same);
+    CHECK(dist[gNode] == -1);
+    Dijkstra::allDistances(g, 99, dist);
+    CHECK(dist[0] == -1);
 }
 
 void testDijkstraTraceSteps() {
@@ -871,302 +870,22 @@ void testSurgeBfsTwoHops() {
     CHECK(s.multiplierAt(99) == 1.0);
 }
 
-// ---------------------------------------------------------- Dispatcher
+// ---------------------------------------------------------- RideSystem
 
-struct DispatchFixture {
-    CityMap cityMap;
-    MinHeap events;
-    SimClock clock;
-    Dispatcher disp;
-    DSTrace trace;
-
-    DispatchFixture() : disp(cityMap, events, clock) {
-        clock.now = 0;
-        clock.nextSeq = 0;
-        string error;
-        cityMap.loadFromJsonText(dryRunMapJson(), error);
-        disp.reset(0, 1);
-    }
-
-    // pop every event up to time t, like the Simulator does
-    void runUntil(double t) {
-        HeapItem e;
-        while (events.peek(e) && e.key <= t) {
-            events.popMin(e);
-            if (e.key > clock.now) clock.now = e.key;
-            disp.handleEvent(e, trace);
-        }
-        clock.now = t;
-    }
-
-    RideStatus status(int rideId) {
-        return disp.findRide(rideId)->status;
-    }
-};
-
-void testDispatchNearestDriverAndFare() {
-    DispatchFixture f;
-    int driverD = f.disp.addDriver("Driver D", RideType::MINI, 3, 450);
-    f.disp.addDriver("Driver E", RideType::MINI, 4, 490);
-    f.disp.addDriver("Bike B", RideType::BIKE, 1, 500);
-    OpResult r = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    CHECK(r.ok);
-    Ride* ride = f.disp.findRide(r.rideId);
-    CHECK(ride->status == RideStatus::ASSIGNED);
-    CHECK(ride->driverId == driverD);
-    CHECK(ride->fare == 640);
-    CHECK(nearlyEqual(ride->distanceKm, 13.0));
-    CHECK(f.trace.size() > 0);
-}
-
-void testDispatchSameAreaBestRating() {
-    DispatchFixture f;
-    f.disp.addDriver("Low", RideType::AC, 2, 380);
-    int best = f.disp.addDriver("High", RideType::AC, 2, 495);
-    f.disp.addDriver("Mid", RideType::AC, 2, 420);
-    OpResult r = f.disp.requestRide("Sara", 0, 3, RideType::AC, false, f.trace);
-    CHECK(r.ok && f.disp.findRide(r.rideId)->driverId == best);
-}
-
-void testDispatchValidationErrors() {
-    DispatchFixture f;
-    f.disp.addDriver("D1", RideType::MINI, 0, 450);
-    CHECK(f.disp.addDriver("Bad", RideType::MINI, 77, 450) == -1);
-    CHECK(f.disp.addDriver("Bad", RideType::MINI, 0, 900) == -1);
-    CHECK(f.disp.requestRide("", 0, 1, RideType::MINI, false, f.trace).code == "MISSING_FIELD");
-    CHECK(f.disp.requestRide("   ", 0, 1, RideType::MINI, false, f.trace).code == "MISSING_FIELD");
-    CHECK(f.disp.requestRide(string(41, 'x'), 0, 1, RideType::MINI, false, f.trace).code == "INVALID_NAME");
-    CHECK(f.disp.requestRide("Ali", -1, 1, RideType::MINI, false, f.trace).code == "INVALID_AREA");
-    CHECK(f.disp.requestRide("Ali", 0, 40, RideType::MINI, false, f.trace).code == "INVALID_AREA");
-    CHECK(f.disp.requestRide("Ali", 2, 2, RideType::MINI, false, f.trace).code == "SAME_LOCATION");
-    OpResult first = f.disp.requestRide("Ali", 0, 1, RideType::MINI, false, f.trace);
-    CHECK(first.ok);
-    OpResult again = f.disp.requestRide(" ALI ", 2, 3, RideType::MINI, false, f.trace);
-    CHECK(!again.ok && again.httpStatus == 409 && again.code == "DUPLICATE_REQUEST");
-}
-
-void testDispatchQueueThenServed() {
-    DispatchFixture f;
-    f.disp.addDriver("Only", RideType::MINI, 0, 450);
-    OpResult r1 = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    OpResult r2 = f.disp.requestRide("Sara", 1, 2, RideType::MINI, false, f.trace);
-    OpResult r3 = f.disp.requestRide("Omar", 3, 4, RideType::AC, false, f.trace);
-    CHECK(f.status(r1.rideId) == RideStatus::ASSIGNED);
-    CHECK(f.status(r2.rideId) == RideStatus::WAITING);
-    CHECK(f.status(r3.rideId) == RideStatus::WAITING);
-    CHECK(f.disp.queue().size() == 2);
-    CHECK(f.disp.pendingInArea(1) == 1);
-    f.runUntil(28.5);
-    CHECK(f.status(r1.rideId) == RideStatus::COMPLETED);
-    CHECK(f.status(r2.rideId) == RideStatus::ASSIGNED);
-    CHECK(f.disp.queue().size() == 1);
-    f.runUntil(200);
-    CHECK(f.status(r2.rideId) == RideStatus::COMPLETED);
-    CHECK(f.status(r3.rideId) == RideStatus::WAITING);
-    CHECK(f.disp.findRider("Ali")->history.size() == 1);
-}
-
-void testDispatchCancelRules() {
-    DispatchFixture f;
-    f.disp.addDriver("Only", RideType::MINI, 1, 450);
-    OpResult assigned = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    OpResult waiting = f.disp.requestRide("Sara", 2, 3, RideType::MINI, false, f.trace);
-    CHECK(f.disp.cancelRide(9999, f.trace).httpStatus == 404);
-    CHECK(f.disp.cancelRide(waiting.rideId, f.trace).ok);
-    CHECK(f.disp.queue().size() == 0);
-    CHECK(f.disp.cancelRide(waiting.rideId, f.trace).code == "ALREADY_CANCELLED");
-    CHECK(f.disp.cancelRide(assigned.rideId, f.trace).ok);
-    CHECK(f.disp.freeDriversInArea(0) + f.disp.freeDriversInArea(1) + f.disp.freeDriversInArea(2) == 1);
-    CHECK(f.disp.activeRideOf("Ali") == -1);
-
-    OpResult trip = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    f.runUntil(10);
-    CHECK(f.status(trip.rideId) == RideStatus::IN_PROGRESS);
-    CHECK(f.disp.cancelRide(trip.rideId, f.trace).code == "CANCEL_NOT_ALLOWED");
-    f.runUntil(100);
-    CHECK(f.disp.cancelRide(trip.rideId, f.trace).code == "ALREADY_COMPLETED");
-}
-
-void testDispatchRatingRules() {
-    DispatchFixture f;
-    int driver = f.disp.addDriver("Only", RideType::BIKE, 0, 400);
-    OpResult r = f.disp.requestRide("Ali", 0, 1, RideType::BIKE, false, f.trace);
-    CHECK(f.disp.rateRide(r.rideId, 5, f.trace).code == "NOT_COMPLETED");
-    f.runUntil(60);
-    CHECK(f.status(r.rideId) == RideStatus::COMPLETED);
-    CHECK(f.disp.rateRide(r.rideId, 0, f.trace).code == "INVALID_RATING");
-    CHECK(f.disp.rateRide(r.rideId, 6, f.trace).code == "INVALID_RATING");
-    CHECK(f.disp.rateRide(4242, 5, f.trace).httpStatus == 404);
-    CHECK(f.disp.rateRide(r.rideId, 5, f.trace).ok);
-    CHECK(f.disp.rateRide(r.rideId, 4, f.trace).code == "ALREADY_RATED");
-    CHECK(f.disp.findDriver(driver)->rating == 405);
-    CHECK(f.disp.leaderboard().contains(405, driver));
-    CHECK(!f.disp.leaderboard().contains(400, driver));
-}
-
-void testDispatchRerouteOnBlock() {
-    DispatchFixture f;
-    f.disp.addDriver("Only", RideType::MINI, 0, 450);
-    OpResult r = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    f.runUntil(1.5);
-    CHECK(f.status(r.rideId) == RideStatus::IN_PROGRESS);
-    f.cityMap.graph().setBlocked(3, 4, true);
-    f.disp.onRoadChanged(f.cityMap.graph().findRoad(3, 4), f.trace);
-    Ride* ride = f.disp.findRide(r.rideId);
-    bool usesE = false;
-    for (int i = 0; i < ride->tripCount; i++) {
-        if (ride->tripNodes[i] == 4) usesE = true;
-    }
-    CHECK(!usesE);
-    CHECK(ride->tripNodes[ride->tripCount - 1] == 5);
-    f.runUntil(100);
-    CHECK(f.status(r.rideId) == RideStatus::COMPLETED);
-}
-
-void testDispatchUnreachableCancels() {
-    DispatchFixture f;
-    f.disp.addDriver("Only", RideType::MINI, 0, 450);
-    OpResult r = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    f.runUntil(1.5);
-    f.cityMap.graph().setBlocked(3, 5, true);
-    f.disp.onRoadChanged(f.cityMap.graph().findRoad(3, 5), f.trace);
-    CHECK(f.status(r.rideId) == RideStatus::IN_PROGRESS);
-    f.cityMap.graph().setBlocked(4, 5, true);
-    f.disp.onRoadChanged(f.cityMap.graph().findRoad(4, 5), f.trace);
-    CHECK(f.status(r.rideId) == RideStatus::CANCELLED);
-    CHECK(f.disp.findRide(r.rideId)->cancelReason == "Destination unreachable due to road block");
-    CHECK(f.disp.requestRide("Sara", 0, 5, RideType::MINI, false, f.trace).code == "UNREACHABLE");
-    CHECK(f.disp.freeDriversInArea(0) + f.disp.freeDriversInArea(2) == 1);
-}
-
-void testDispatchBlockUpdatesPlannedTrip() {
-    DispatchFixture f;
-    f.disp.addDriver("Far", RideType::MINI, 5, 450);
-    OpResult r = f.disp.requestRide("Ali", 0, 3, RideType::MINI, false, f.trace);
-    CHECK(f.status(r.rideId) == RideStatus::ASSIGNED);
-    f.cityMap.graph().setBlocked(1, 3, true);
-    f.disp.onRoadChanged(f.cityMap.graph().findRoad(1, 3), f.trace);
-    Ride* ride = f.disp.findRide(r.rideId);
-    CHECK(ride->status == RideStatus::ASSIGNED);
-    CHECK(ride->tripCount == 3 && ride->tripNodes[1] == 2);
-}
-
-void testDispatchAnalytics() {
-    DispatchFixture f;
-    f.disp.addDriver("D1", RideType::MINI, 0, 450);
-    f.disp.addDriver("D2", RideType::BIKE, 2, 450);
-    OpResult a = f.disp.requestRide("Ali", 0, 5, RideType::MINI, false, f.trace);
-    OpResult b = f.disp.requestRide("Sara", 2, 3, RideType::BIKE, false, f.trace);
-    f.disp.requestRide("Omar", 0, 4, RideType::AC, false, f.trace);
-    f.disp.cancelRide(b.rideId, f.trace);
-    f.runUntil(100);
-    Analytics s = f.disp.analytics();
-    CHECK(s.totalRides == 3);
-    CHECK(s.completed == 1);
-    CHECK(s.cancelled == 1);
-    CHECK(s.waiting == 1);
-    CHECK(nearlyEqual(s.avgFare, f.disp.findRide(a.rideId)->fare));
-    CHECK(s.busiestTotal == 2 && s.busiestArea[0] == 0 && s.busiestCount[0] == 2);
-    CHECK(s.byType[(int)RideType::AC] == 1);
-    CHECK(s.hourCount == 1 && s.ridesPerHour[0] == 1);
-    CHECK(s.topEarnerId == 1);
-}
-
-// ----------------------------------------------------------- Simulator
-
-void testSimInitAndControls() {
-    Simulator* sim = new Simulator();
+void testRideSystemClock() {
+    RideSystem* sys = new RideSystem();
     string error;
-    CHECK(sim->init("data/karachi_map.json", error));
-    CHECK(sim->dispatcher().driverCount() == DRIVER_COUNT);
-    CHECK(sim->dispatcher().leaderboard().size() == DRIVER_COUNT);
-    CHECK(!sim->setSpeed(3));
-    CHECK(sim->setSpeed(5) && sim->getSpeed() == 5);
-    sim->setPaused(true);
-    sim->advanceReal(10);
-    CHECK(sim->now() == 0);
-    sim->setPaused(false);
-    sim->advanceReal(2);
-    CHECK(nearlyEqual(sim->now(), 10));
-    CHECK(sim->reset(error));
-    CHECK(sim->now() == 0 && sim->getSpeed() == 1);
-    Simulator* broken = new Simulator();
+    CHECK(sys->init("data/karachi_map.json", error));
+    CHECK(sys->now() == 0);
+    sys->advance(2.5);
+    CHECK(nearlyEqual(sys->now(), 2.5));
+    CHECK(sys->getDemoSpeed() == 10);
+    CHECK(!sys->setDemoSpeed(0) && !sys->setDemoSpeed(100));
+    CHECK(sys->setDemoSpeed(20) && sys->getDemoSpeed() == 20);
+    RideSystem* broken = new RideSystem();
     CHECK(!broken->init("missing.json", error));
     delete broken;
-    delete sim;
-}
-
-void testSimSameSeedReproducible() {
-    Simulator* a = new Simulator();
-    Simulator* b = new Simulator();
-    string error;
-    a->init("data/karachi_map.json", error);
-    b->init("data/karachi_map.json", error);
-    a->setRushHour(true);
-    b->setRushHour(true);
-    for (int i = 0; i < 120; i++) {
-        a->advanceSim(0.5);
-        b->advanceSim(0.5);
-    }
-    CHECK(a->dispatcher().rideCount() == b->dispatcher().rideCount());
-    CHECK(a->dispatcher().rideCount() > 0);
-    bool same = true;
-    for (int i = 0; i < a->dispatcher().driverCount(); i++) {
-        if (a->dispatcher().driverAt(i).areaId != b->dispatcher().driverAt(i).areaId) same = false;
-        if (a->dispatcher().driverAt(i).rating != b->dispatcher().driverAt(i).rating) same = false;
-    }
-    CHECK(same);
-    delete a;
-    delete b;
-}
-
-void testSimRushHourLongRun() {
-    Simulator* sim = new Simulator();
-    string error;
-    sim->init("data/karachi_map.json", error);
-    sim->setRushHour(true);
-    for (int i = 0; i < 2000; i++) sim->advanceSim(0.5);
-    const Dispatcher& d = sim->dispatcher();
-    CHECK(d.rideCount() > 100);
-    CHECK(d.queue().size() <= RUSH_QUEUE_CAP + 3);
-    CHECK(d.leaderboard().isValidAVL());
-    CHECK(d.leaderboard().size() == DRIVER_COUNT);
-    int busy = 0;
-    for (int i = 0; i < d.driverCount(); i++) {
-        if (d.driverAt(i).status != DriverStatus::AVAILABLE) busy++;
-    }
-    int assignedOrOnTrip = 0;
-    for (ListNode* p = d.activeRides().getHead(); p != NULL; p = p->next) {
-        RideStatus s = d.findRide(p->value)->status;
-        if (s == RideStatus::ASSIGNED || s == RideStatus::IN_PROGRESS) assignedOrOnTrip++;
-    }
-    // drivers in the 1 minute drop-off handover are busy but have no active ride
-    CHECK(busy >= assignedOrOnTrip);
-    Analytics a = d.analytics();
-    CHECK(a.completed > 50);
-    CHECK(a.totalRides == a.completed + a.cancelled + a.active);
-    delete sim;
-}
-
-void testSimRoadEditsValidate() {
-    Simulator* sim = new Simulator();
-    string error;
-    sim->init("data/karachi_map.json", error);
-    DSTrace trace;
-    const Road& road = sim->map().graph().getRoad(0);
-    CHECK(sim->setTraffic(-1, 2, 2, trace).code == "INVALID_AREA");
-    CHECK(sim->setTraffic(road.from, road.to, 0, trace).code == "INVALID_TRAFFIC");
-    CHECK(sim->setTraffic(road.from, road.to, 3.5, trace).code == "INVALID_TRAFFIC");
-    CHECK(sim->setTraffic(road.from, road.to, 2, trace).ok);
-    int noRoadTo = -1;
-    for (int v = 0; v < sim->map().areaCount(); v++) {
-        if (v != road.from && sim->map().graph().findRoad(road.from, v) == -1) noRoadTo = v;
-    }
-    CHECK(sim->setBlocked(road.from, noRoadTo, true, trace).code == "ROAD_NOT_FOUND");
-    CHECK(sim->setBlocked(road.from, road.to, true, trace).message == "Road blocked");
-    CHECK(sim->setBlocked(road.from, road.to, true, trace).message == "Road already blocked");
-    CHECK(sim->setBlocked(road.from, road.to, false, trace).message == "Road reopened");
-    delete sim;
+    delete sys;
 }
 
 void testTraceCap() {
@@ -1192,7 +911,7 @@ int main() {
     runTest("dijkstra_case3_unreachable", testDijkstraCase3Unreachable);
     runTest("dijkstra_case4_traffic", testDijkstraCase4Traffic);
     runTest("dijkstra_same_node_and_invalid", testDijkstraSameNodeAndInvalid);
-    runTest("dijkstra_find_nearest", testDijkstraFindNearest);
+    runTest("dijkstra_all_distances", testDijkstraAllDistances);
     runTest("dijkstra_trace_steps", testDijkstraTraceSteps);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
@@ -1231,20 +950,7 @@ int main() {
     runTest("event_order_ties", testEventOrderTies);
     runTest("surge_multiplier_steps", testSurgeMultiplierSteps);
     runTest("surge_bfs_two_hops", testSurgeBfsTwoHops);
-    runTest("dispatch_nearest_driver_and_fare", testDispatchNearestDriverAndFare);
-    runTest("dispatch_same_area_best_rating", testDispatchSameAreaBestRating);
-    runTest("dispatch_validation_errors", testDispatchValidationErrors);
-    runTest("dispatch_queue_then_served", testDispatchQueueThenServed);
-    runTest("dispatch_cancel_rules", testDispatchCancelRules);
-    runTest("dispatch_rating_rules", testDispatchRatingRules);
-    runTest("dispatch_reroute_on_block", testDispatchRerouteOnBlock);
-    runTest("dispatch_unreachable_cancels", testDispatchUnreachableCancels);
-    runTest("dispatch_block_updates_planned_trip", testDispatchBlockUpdatesPlannedTrip);
-    runTest("dispatch_analytics", testDispatchAnalytics);
-    runTest("sim_init_and_controls", testSimInitAndControls);
-    runTest("sim_same_seed_reproducible", testSimSameSeedReproducible);
-    runTest("sim_rush_hour_long_run", testSimRushHourLongRun);
-    runTest("sim_road_edits_validate", testSimRoadEditsValidate);
+    runTest("ride_system_clock", testRideSystemClock);
     runTest("trace_cap", testTraceCap);
 
     cout << endl << passedTests << " passed, " << failedTests << " failed, " << passedTests + failedTests << " total" << endl;

@@ -66,9 +66,9 @@ PathResult Dijkstra::buildPath(int src, int dst, double dist[], int prevNode[], 
     return p;
 }
 
-// dst >= 0: stop at dst. dst == -1: stop at the first area with a free driver of this type.
-int Dijkstra::search(const Graph& g, int src, int dst, const HashTable* freeCount, RideType type,
-                     double dist[], int prevNode[], int prevRoad[], DSTrace* trace, DijkstraTrace* rec) {
+// stops when dst is popped; dst = -1 settles every reachable node
+int Dijkstra::search(const Graph& g, int src, int dst, double dist[], int prevNode[], int prevRoad[], DSTrace* trace,
+                     DijkstraTrace* rec) {
     int n = g.nodeCount();
     bool settled[MAX_NODES];
     for (int i = 0; i < n; i++) {
@@ -114,17 +114,7 @@ int Dijkstra::search(const Graph& g, int src, int dst, const HashTable* freeCoun
         if (trace) trace->add("MinHeap", "popMin", "O(log n)", "Popped " + uName + " (dist " + kmText(cur.key) + " km)");
         string text = "Popped " + uName + " (" + kmText(cur.key) + " km).";
 
-        bool isTarget = false;
-        if (dst >= 0) {
-            isTarget = (u == dst);
-        } else {
-            isTarget = freeCount->get(freeKey(u, type)) > 0;
-            if (trace) {
-                trace->add("HashTable", "find", "O(1) avg",
-                           "Free " + rideTypeName(type) + " at " + uName + "? " + (isTarget ? "yes" : "no"));
-            }
-        }
-        if (isTarget) {
+        if (u == dst) {
             if (step != NULL) {
                 step->explanation = text + " Target reached — stop.";
                 saveStep(step, heap, dist, n);
@@ -185,7 +175,7 @@ PathResult Dijkstra::shortestPath(const Graph& g, int src, int dst, DSTrace* tra
     double dist[MAX_NODES];
     int prevNode[MAX_NODES];
     int prevRoad[MAX_NODES];
-    int hit = search(g, src, dst, NULL, RideType::MINI, dist, prevNode, prevRoad, trace, NULL);
+    int hit = search(g, src, dst, dist, prevNode, prevRoad, trace, NULL);
     if (hit == -1) {
         if (trace) trace->add("Dijkstra", "result", "O((V+E) log V)", g.getNode(dst).name + " is unreachable");
         return emptyPath();
@@ -199,17 +189,18 @@ PathResult Dijkstra::shortestPath(const Graph& g, int src, int dst, DSTrace* tra
     return p;
 }
 
-PathResult Dijkstra::findNearest(const Graph& g, int src, const HashTable& freeCount, RideType type,
-                                 int& foundNode, DSTrace* trace) {
-    foundNode = -1;
-    if (!g.isValidNode(src)) return emptyPath();
-    double dist[MAX_NODES];
+void Dijkstra::allDistances(const Graph& g, int src, double dist[], DSTrace* trace) {
     int prevNode[MAX_NODES];
     int prevRoad[MAX_NODES];
-    int hit = search(g, src, -1, &freeCount, type, dist, prevNode, prevRoad, trace, NULL);
-    if (hit == -1) return emptyPath();
-    foundNode = hit;
-    return buildPath(src, hit, dist, prevNode, prevRoad);
+    if (!g.isValidNode(src)) {
+        for (int i = 0; i < g.nodeCount(); i++) dist[i] = -1;
+        return;
+    }
+    search(g, src, -1, dist, prevNode, prevRoad, trace, NULL);
+    for (int i = 0; i < g.nodeCount(); i++) {
+        if (dist[i] >= INF) dist[i] = -1;
+    }
+    if (trace) trace->add("Dijkstra", "allDistances", "O((V+E) log V)", "Distances from " + g.getNode(src).name + " to every area");
 }
 
 void Dijkstra::traceSteps(const Graph& g, int src, int dst, DijkstraTrace& out) {
@@ -218,6 +209,6 @@ void Dijkstra::traceSteps(const Graph& g, int src, int dst, DijkstraTrace& out) 
     double dist[MAX_NODES];
     int prevNode[MAX_NODES];
     int prevRoad[MAX_NODES];
-    int hit = search(g, src, dst, NULL, RideType::MINI, dist, prevNode, prevRoad, NULL, &out);
+    int hit = search(g, src, dst, dist, prevNode, prevRoad, NULL, &out);
     if (hit != -1) out.result = buildPath(src, dst, dist, prevNode, prevRoad);
 }

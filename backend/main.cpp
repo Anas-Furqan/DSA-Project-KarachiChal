@@ -4,7 +4,7 @@
 #include <string>
 
 #include "api/Server.h"
-#include "core/Simulator.h"
+#include "core/RideSystem.h"
 
 using namespace std;
 
@@ -42,20 +42,19 @@ int main(int argc, char** argv) {
     if (!indexPath.empty()) staticDir = indexPath.substr(0, indexPath.size() - string("/index.html").size());
     if (staticDir.empty()) cerr << "Warning: frontend/ not found, serving API only." << endl;
 
-    Simulator* sim = new Simulator();
+    RideSystem* sys = new RideSystem();
     string error;
-    if (!sim->init(mapPath, error)) {
+    if (!sys->init(mapPath, error)) {
         cerr << "Map error: " << error << endl;
-        delete sim;
+        delete sys;
         return 1;
     }
-    cout << "KarachiChal: " << sim->map().areaCount() << " areas, " << sim->map().graph().roadCount() << " roads, "
-         << sim->dispatcher().driverCount() << " drivers" << endl;
+    cout << "KarachiChal: " << sys->map().areaCount() << " areas, " << sys->map().graph().roadCount() << " roads" << endl;
     cout << "Open http://localhost:" << port << endl;
 
-    ApiServer server(*sim, staticDir);
+    ApiServer server(*sys, staticDir);
     bool ok = server.run("0.0.0.0", port);
-    delete sim;
+    delete sys;
     if (!ok) {
         cerr << "Could not start server on port " << port << " (already in use?)" << endl;
         return 1;

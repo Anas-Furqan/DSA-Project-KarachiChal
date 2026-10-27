@@ -2,9 +2,7 @@
 #include <string>
 
 #include "core/DSTrace.h"
-#include "core/Models.h"
 #include "ds/Graph.h"
-#include "ds/HashTable.h"
 #include "ds/MinHeap.h"
 
 using namespace std;
@@ -52,13 +50,12 @@ public:
 class Dijkstra {
 public:
     static PathResult shortestPath(const Graph& g, int src, int dst, DSTrace* trace = NULL);
-    static PathResult findNearest(const Graph& g, int src, const HashTable& freeCount, RideType type,
-                                  int& foundNode, DSTrace* trace = NULL);
+    static void allDistances(const Graph& g, int src, double dist[], DSTrace* trace = NULL);
     static void traceSteps(const Graph& g, int src, int dst, DijkstraTrace& out);
 
 private:
-    static int search(const Graph& g, int src, int dst, const HashTable* freeCount, RideType type,
-                      double dist[], int prevNode[], int prevRoad[], DSTrace* trace, DijkstraTrace* rec);
+    static int search(const Graph& g, int src, int dst, double dist[], int prevNode[], int prevRoad[], DSTrace* trace,
+                      DijkstraTrace* rec);
     static PathResult buildPath(int src, int dst, double dist[], int prevNode[], int prevRoad[]);
     static void saveStep(DijkstraStep* step, const MinHeap& heap, double dist[], int n);
 };

@@ -3,6 +3,16 @@
 
 using namespace std;
 
+string upperCase(string text) {
+    string upper = "";
+    for (int i = 0; i < (int)text.size(); i++) {
+        char c = text[i];
+        if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
+        upper += c;
+    }
+    return upper;
+}
+
 string rideTypeName(RideType t) {
     if (t == RideType::BIKE) return "BIKE";
     if (t == RideType::MINI) return "MINI";
@@ -10,42 +20,57 @@ string rideTypeName(RideType t) {
 }
 
 bool parseRideType(string text, RideType& out) {
-    string upper = "";
-    for (int i = 0; i < (int)text.size(); i++) {
-        char c = text[i];
-        if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
-        upper += c;
+    for (int i = 0; i < RIDE_TYPE_COUNT; i++) {
+        if (upperCase(text) == rideTypeName((RideType)i)) {
+            out = (RideType)i;
+            return true;
+        }
     }
-    if (upper == "BIKE") {
-        out = RideType::BIKE;
-    } else if (upper == "MINI") {
-        out = RideType::MINI;
-    } else if (upper == "AC") {
-        out = RideType::AC;
-    } else {
-        return false;
-    }
-    return true;
+    return false;
 }
 
 string driverStatusName(DriverStatus s) {
-    if (s == DriverStatus::AVAILABLE) return "AVAILABLE";
-    if (s == DriverStatus::TO_PICKUP) return "TO_PICKUP";
-    return "ON_TRIP";
+    string names[8] = {"PENDING", "REJECTED", "OFFLINE", "AVAILABLE", "OFFERED", "TO_PICKUP", "AT_PICKUP", "ON_TRIP"};
+    return names[(int)s];
+}
+
+bool parseDriverStatus(string text, DriverStatus& out) {
+    for (int i = 0; i < 8; i++) {
+        if (text == driverStatusName((DriverStatus)i)) {
+            out = (DriverStatus)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 string rideStatusName(RideStatus s) {
-    if (s == RideStatus::WAITING) return "WAITING";
-    if (s == RideStatus::ASSIGNED) return "ASSIGNED";
-    if (s == RideStatus::IN_PROGRESS) return "IN_PROGRESS";
-    if (s == RideStatus::COMPLETED) return "COMPLETED";
-    return "CANCELLED";
+    string names[6] = {"WAITING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"};
+    return names[(int)s];
+}
+
+bool parseRideStatus(string text, RideStatus& out) {
+    for (int i = 0; i < 6; i++) {
+        if (text == rideStatusName((RideStatus)i)) {
+            out = (RideStatus)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 string eventTypeName(EventType e) {
-    if (e == EventType::DRIVER_ARRIVED_PICKUP) return "DRIVER_ARRIVED_PICKUP";
-    if (e == EventType::RIDE_COMPLETED) return "RIDE_COMPLETED";
-    return "DRIVER_FREE";
+    if (e == EventType::OFFER_TIMEOUT) return "OFFER_TIMEOUT";
+    if (e == EventType::REACHED_PICKUP) return "REACHED_PICKUP";
+    if (e == EventType::REACHED_DROP) return "REACHED_DROP";
+    return "DEMO_ACCEPT";
+}
+
+string roleName(Role r) {
+    if (r == Role::RIDER) return "rider";
+    if (r == Role::DRIVER) return "driver";
+    if (r == Role::ADMIN) return "admin";
+    return "none";
 }
 
 int computeFare(RideType t, double km, double surge) {
@@ -61,8 +86,24 @@ int computeFare(RideType t, double km, double surge) {
     return (int)round((base + perKm * km) * surge);
 }
 
-string freeKey(int area, RideType t) {
-    return to_string(area) + "-" + rideTypeName(t);
+OpResult okResult(int id, string message) {
+    OpResult r;
+    r.ok = true;
+    r.httpStatus = 200;
+    r.code = "";
+    r.message = message;
+    r.id = id;
+    return r;
+}
+
+OpResult errorResult(int httpStatus, string code, string message) {
+    OpResult r;
+    r.ok = false;
+    r.httpStatus = httpStatus;
+    r.code = code;
+    r.message = message;
+    r.id = -1;
+    return r;
 }
 
 bool Motion::active() const {
