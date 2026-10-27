@@ -13,6 +13,7 @@
 #include "ds/LinkedList.h"
 #include "ds/LinkedQueue.h"
 #include "ds/MinHeap.h"
+#include "ds/Stack.h"
 
 using namespace std;
 
@@ -27,6 +28,7 @@ struct DriverPosition {
 // The whole ride service: clock, event scheduler (MinHeap by time), rides,
 // offers with a candidate heap per ride, and the waiting queue.
 // RideSystem.cpp: setup, clock, events, saving. RideActions.cpp: rider and driver actions.
+// RoadControl.cpp: admin traffic / blocks, undo stack and re-routing.
 class RideSystem {
 public:
     RideSystem();
@@ -50,6 +52,9 @@ public:
     OpResult completeTrip(int driverId, DSTrace& trace);
     OpResult approveDriver(int driverId, DSTrace& trace);
     OpResult rejectDriver(int driverId, DSTrace& trace);
+    OpResult setTraffic(int from, int to, double factor, DSTrace& trace);
+    OpResult setBlocked(int from, int to, bool blocked, DSTrace& trace);
+    OpResult undoRoadChange(DSTrace& trace);
 
     Ride* findRide(int id) const;
     int rideCount() const;
@@ -66,6 +71,7 @@ public:
     const LinkedQueue& waitingQueue() const;
     const LinkedList& activeRides() const;
     const HashTable& rideTable() const;
+    const Stack& undoStack() const;
     TraceLog& log();
 
 private:
@@ -88,6 +94,7 @@ private:
     HashTable pendingPerArea;
     LinkedList active;
     LinkedQueue waiting;
+    Stack roadUndo;
 
     Ride* addRide(Ride* r);
     void clearRides();
@@ -111,4 +118,11 @@ private:
     void onReachedPickup(Ride& r, DSTrace& trace);
     void onReachedDrop(Ride& r, DSTrace& trace);
     Driver* driverOrError(int driverId, OpResult& error);
+
+    OpResult applyRoadChange(int roadId, double factor, bool blocked, bool remember, DSTrace& trace);
+    void onRoadChanged(int roadId, DSTrace& trace);
+    void reroute(Ride& r, Driver& d, DSTrace& trace);
+    bool tripUsesRoad(const Ride& r, int roadId) const;
+    void loadRoads(string& log);
+    void saveRoads();
 };

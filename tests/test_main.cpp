@@ -1346,6 +1346,105 @@ void testRestartKeepsData() {
     CHECK(g.sys->book(rider, 0, 1, RideType::MINI, g.trace).id == openRide + 1);
 }
 
+// starts a trip A -> F with a driver already waiting at A
+int startTripFromA(Flow& f, int& driverId) {
+    int rider = f.addRider("Ali");
+    driverId = f.addDriver("Driver A", "MINI", 0);
+    int rideId = f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id;
+    f.sys->acceptOffer(driverId, f.trace);
+    f.sys->driverArrived(driverId, f.trace);
+    f.sys->startTrip(driverId, f.trace);
+    return rideId;
+}
+
+bool tripHasNode(Ride* r, int node) {
+    for (int i = 0; i < r->tripCount; i++) {
+        if (r->tripNodes[i] == node) return true;
+    }
+    return false;
+}
+
+void testRoadBlockReroutesAndUndo() {
+    Flow f(true);
+    int driverId = 0;
+    Ride* r = f.ride(startTripFromA(f, driverId));
+    CHECK(r->status == RideStatus::IN_PROGRESS && tripHasNode(r, 4));
+    f.sys->advance(5);
+    DSTrace trace;
+    CHECK(f.sys->setBlocked(3, 4, true, trace).ok);
+    CHECK(traceHas(trace, "re-routed"));
+    CHECK(!tripHasNode(r, 4) && r->tripNodes[r->tripCount - 1] == 5);
+    CHECK(f.sys->undoStack().size() == 1);
+    CHECK(f.sys->setBlocked(3, 4, true, trace).message == "Road already blocked");
+    CHECK(f.sys->undoStack().size() == 1);
+    CHECK(f.sys->undoRoadChange(trace).ok);
+    CHECK(f.sys->map().graph().isUsable(f.sys->map().graph().findRoad(3, 4)));
+    CHECK(f.sys->undoRoadChange(trace).code == "NOTHING_TO_UNDO");
+    f.sys->advance(300);
+    CHECK(f.sys->completeTrip(driverId, f.trace).ok);
+}
+
+// Stack dry run in the app: traffic on A-C, block B-D, then undo twice (last change first)
+void testRoadUndoOrder() {
+    Flow f(true);
+    DSTrace trace;
+    const Graph& g = f.sys->map().graph();
+    int ac = g.findRoad(0, 2);
+    int bd = g.findRoad(1, 3);
+    CHECK(f.sys->setTraffic(0, 2, 3, trace).ok);
+    CHECK(f.sys->setBlocked(1, 3, true, trace).ok);
+    RoadChange top;
+    CHECK(f.sys->undoStack().peek(top) && top.roadId == bd);
+    CHECK(f.sys->undoRoadChange(trace).ok);
+    CHECK(g.isUsable(bd) && g.getRoad(ac).trafficFactor == 3);
+    CHECK(f.sys->undoRoadChange(trace).ok);
+    CHECK(g.getRoad(ac).trafficFactor == 1);
+    CHECK(f.sys->undoStack().isEmpty());
+}
+
+void testRoadBlockCancelsUnreachableTrip() {
+    Flow f(true);
+    int driverId = 0;
+    Ride* r = f.ride(startTripFromA(f, driverId));
+    f.sys->advance(5);
+    CHECK(f.sys->setBlocked(3, 5, true, f.trace).ok);
+    CHECK(r->status == RideStatus::IN_PROGRESS);
+    CHECK(f.sys->setBlocked(4, 5, true, f.trace).ok);
+    CHECK(r->status == RideStatus::CANCELLED && r->cancelReason == "Destination unreachable due to road block");
+    CHECK(f.driver(driverId)->status == DriverStatus::AVAILABLE);
+    int rider2 = f.addRider("Sara");
+    CHECK(f.sys->book(rider2, 0, 5, RideType::MINI, f.trace).code == "UNREACHABLE");
+    f.sys->undoRoadChange(f.trace);
+    CHECK(f.sys->book(rider2, 0, 5, RideType::MINI, f.trace).ok);
+}
+
+void testRoadValidation() {
+    Flow f(true);
+    DSTrace trace;
+    CHECK(f.sys->setTraffic(-1, 2, 2, trace).code == "INVALID_AREA");
+    CHECK(f.sys->setTraffic(0, 2, 0, trace).code == "INVALID_TRAFFIC");
+    CHECK(f.sys->setTraffic(0, 2, -2, trace).code == "INVALID_TRAFFIC");
+    CHECK(f.sys->setTraffic(0, 2, 3.5, trace).code == "INVALID_TRAFFIC");
+    CHECK(f.sys->setTraffic(0, 5, 2, trace).code == "ROAD_NOT_FOUND");
+    CHECK(f.sys->setBlocked(0, 5, true, trace).code == "ROAD_NOT_FOUND");
+    CHECK(f.sys->setTraffic(0, 2, 1, trace).message == "Traffic is already x1");
+    CHECK(f.sys->setBlocked(0, 2, false, trace).message == "Road already open");
+    CHECK(f.sys->undoStack().isEmpty());
+}
+
+void testRoadsSurviveRestart() {
+    {
+        Flow f(true);
+        f.sys->setTraffic(0, 2, 2, f.trace);
+        f.sys->setBlocked(1, 3, true, f.trace);
+    }
+    Flow g(false);
+    const Graph& graph = g.sys->map().graph();
+    CHECK(graph.getRoad(graph.findRoad(0, 2)).trafficFactor == 2);
+    CHECK(!graph.isUsable(graph.findRoad(1, 3)));
+    CHECK(g.sys->undoStack().isEmpty());
+}
+
 void testCorruptedRidesFile() {
     resetRideFiles("build/rs_");
     writeRawFile("build/rs_rides.json", "[{\"id\": 1001, \"riderId\": 1, oops");
@@ -1437,6 +1536,11 @@ int main() {
     runTest("cancel_rules", testCancelRules);
     runTest("driver_online_rules", testDriverOnlineRules);
     runTest("restart_keeps_data", testRestartKeepsData);
+    runTest("road_block_reroutes_and_undo", testRoadBlockReroutesAndUndo);
+    runTest("road_undo_order", testRoadUndoOrder);
+    runTest("road_block_cancels_unreachable_trip", testRoadBlockCancelsUnreachableTrip);
+    runTest("road_validation", testRoadValidation);
+    runTest("roads_survive_restart", testRoadsSurviveRestart);
     runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);
 

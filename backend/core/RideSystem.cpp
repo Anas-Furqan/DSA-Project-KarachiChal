@@ -39,6 +39,8 @@ bool RideSystem::init(string mapFile, string folder, string& error, string& log)
     if (!cityMap.loadFromFile(mapFile, error)) return false;
     dataFolder = folder;
     surgeEngine.reset(cityMap.areaCount());
+    roadUndo.clear();
+    loadRoads(log);
     users.setDataFolder(folder);
     users.load(log);
     clearRides();
