@@ -4,8 +4,6 @@
 
 using namespace std;
 
-const int MAX_TRIE_VIEW = 60;
-
 void ApiServer::getMap(const Request&, Response& res) {
     const Graph& g = sys.map().graph();
     json areas = json::array();
@@ -54,40 +52,7 @@ void ApiServer::getSearch(const Request& req, Response& res) {
     json data;
     data["query"] = q;
     data["suggestions"] = list;
-    sendOk(res, data, trace);
-}
-
-// route, distance, ETA and fare for every ride type, shown before booking
-void ApiServer::getQuote(const Request& req, Response& res) {
-    int from = 0;
-    int to = 0;
-    if (!readIntParam(req, "from", from, res)) return;
-    if (!readIntParam(req, "to", to, res)) return;
-    const CityMap& cityMap = sys.map();
-    if (!checkArea(cityMap, from, "from", res)) return;
-    if (!checkArea(cityMap, to, "to", res)) return;
-    if (from == to) {
-        sendError(res, 400, "SAME_LOCATION", "Pickup and drop must be different areas");
-        return;
-    }
-    DSTrace trace;
-    PathResult p = Dijkstra::shortestPath(cityMap.graph(), from, to, &trace);
-    if (!p.found) {
-        sendError(res, 409, "UNREACHABLE", "Destination unreachable due to road block");
-        return;
-    }
-    double surge = sys.surge().multiplierAt(from);
-    json fares;
-    for (int t = 0; t < RIDE_TYPE_COUNT; t++) fares[rideTypeName((RideType)t)] = computeFare((RideType)t, p.distance, surge);
-    json data;
-    data["nodes"] = pathJson(p);
-    data["names"] = pathNamesJson(cityMap, p);
-    data["roads"] = roadsJson(p);
-    data["distanceKm"] = p.distance;
-    data["etaMin"] = p.distance / CAR_SPEED_KMH * 60.0;
-    data["surge"] = surge;
-    data["fares"] = fares;
-    sendOk(res, data, trace);
+    reply(res, data, trace, "search");
 }
 
 void ApiServer::getDryRun(const Request& req, Response& res) {
@@ -145,51 +110,7 @@ void ApiServer::getDryRun(const Request& req, Response& res) {
     data["path"] = pathJson(t.result);
     data["pathNames"] = pathNamesJson(cityMap, t.result);
     data["roads"] = roadsJson(t.result);
+    sys.log().addAll(trace, "lab");
     sendOk(res, data, trace);
 }
 
-void ApiServer::getSnapshot(const Request& req, Response& res) {
-    const CityMap& cityMap = sys.map();
-
-    json heapItems = json::array();
-    for (int i = 0; i < sys.events().size(); i++) {
-        HeapItem e = sys.events().itemAt(i);
-        json item;
-        item["time"] = e.key;
-        item["type"] = eventTypeName((EventType)e.type);
-        item["rideId"] = e.value;
-        heapItems.push_back(item);
-    }
-    json heap;
-    heap["size"] = sys.events().size();
-    heap["items"] = heapItems;
-
-    string prefix = CityMap::normalize(paramOrEmpty(req, "prefix"));
-    if (prefix.size() > 40) prefix = prefix.substr(0, 40);
-    TrieViewNode trieView[MAX_TRIE_VIEW];
-    int trieCount = cityMap.trie().branchView(prefix, trieView, MAX_TRIE_VIEW);
-    json trieNodes = json::array();
-    for (int i = 0; i < trieCount; i++) {
-        json n;
-        n["ch"] = trieView[i].ch == '\0' ? string("") : string(1, trieView[i].ch);
-        n["parent"] = trieView[i].parent;
-        n["depth"] = trieView[i].depth;
-        n["isEnd"] = trieView[i].isEnd;
-        n["onPath"] = trieView[i].onPath;
-        n["word"] = trieView[i].word;
-        trieNodes.push_back(n);
-    }
-    json trie;
-    trie["prefix"] = prefix;
-    trie["matched"] = cityMap.trie().matchedLength(prefix);
-    trie["nodes"] = trieNodes;
-    trie["words"] = cityMap.trie().wordCount();
-    trie["nodeCount"] = cityMap.trie().nodeCount();
-
-    json data;
-    data["time"] = sys.now();
-    data["heap"] = heap;
-    data["trie"] = trie;
-    DSTrace trace;
-    sendOk(res, data, trace);
-}

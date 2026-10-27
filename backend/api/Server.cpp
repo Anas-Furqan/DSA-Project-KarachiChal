@@ -55,30 +55,104 @@ void ApiServer::stop() {
     if (http != NULL) http->stop();
 }
 
-// every handler locks the ride system; exceptions go to the exception handler below
+// every handler runs while holding the lock, so two requests can never change a ride at the same time
+void ApiServer::addRoute(string method, string path, RouteHandler handler) {
+    if (method == "GET") {
+        http->Get(path, [this, handler](const Request& req, Response& res) {
+            lock_guard<mutex> lock(sysMutex);
+            (this->*handler)(req, res);
+        });
+    } else {
+        http->Post(path, [this, handler](const Request& req, Response& res) {
+            lock_guard<mutex> lock(sysMutex);
+            (this->*handler)(req, res);
+        });
+    }
+}
+
+void ApiServer::reply(Response& res, const json& data, const DSTrace& trace, string source) {
+    sys.log().addAll(trace, source);
+    sendOk(res, data, trace);
+}
+
+void ApiServer::replyResult(Response& res, const OpResult& r, const DSTrace& trace, string source) {
+    sys.log().addAll(trace, source);
+    if (!r.ok) {
+        sendFailure(res, r);
+        return;
+    }
+    json data;
+    data["id"] = r.id;
+    data["message"] = r.message;
+    sendOk(res, data, trace);
+}
+
+// token comes in the header "Authorization: Bearer <token>"
+bool ApiServer::authorize(const Request& req, Response& res, Role needed, int& userId) {
+    string header = req.get_header_value("Authorization");
+    string token = header.rfind("Bearer ", 0) == 0 ? header.substr(7) : header;
+    Role role = Role::NONE;
+    SessionCheck check = sys.accounts().checkSession(token, role, userId);
+    if (check == SessionCheck::EXPIRED) {
+        sendError(res, 401, "SESSION_EXPIRED", "Your session expired, please log in again");
+        return false;
+    }
+    if (check == SessionCheck::MISSING) {
+        sendError(res, 401, "NOT_LOGGED_IN", "Please log in first");
+        return false;
+    }
+    if (role != needed) {
+        sendError(res, 403, "FORBIDDEN", "This action is only for " + roleName(needed) + "s");
+        return false;
+    }
+    return true;
+}
+
 void ApiServer::registerRoutes() {
     if (!staticDir.empty()) http->set_mount_point("/", staticDir);
 
-    http->Get("/api/map", [this](const Request& req, Response& res) {
-        lock_guard<mutex> lock(sysMutex);
-        getMap(req, res);
-    });
-    http->Get("/api/search", [this](const Request& req, Response& res) {
-        lock_guard<mutex> lock(sysMutex);
-        getSearch(req, res);
-    });
-    http->Get("/api/route", [this](const Request& req, Response& res) {
-        lock_guard<mutex> lock(sysMutex);
-        getQuote(req, res);
-    });
-    http->Get("/api/dryrun/dijkstra", [this](const Request& req, Response& res) {
-        lock_guard<mutex> lock(sysMutex);
-        getDryRun(req, res);
-    });
-    http->Get("/api/ds/snapshot", [this](const Request& req, Response& res) {
-        lock_guard<mutex> lock(sysMutex);
-        getSnapshot(req, res);
-    });
+    addRoute("POST", "/api/auth/register-rider", &ApiServer::postRegisterRider);
+    addRoute("POST", "/api/auth/register-driver", &ApiServer::postRegisterDriver);
+    addRoute("POST", "/api/auth/login", &ApiServer::postLogin);
+    addRoute("POST", "/api/auth/logout", &ApiServer::postLogout);
+    addRoute("GET", "/api/auth/me", &ApiServer::getMe);
+
+    addRoute("GET", "/api/rider/quote", &ApiServer::getRiderQuote);
+    addRoute("POST", "/api/rider/book", &ApiServer::postRiderBook);
+    addRoute("POST", "/api/rider/cancel", &ApiServer::postRiderCancel);
+    addRoute("GET", "/api/rider/current", &ApiServer::getRiderCurrent);
+    addRoute("POST", "/api/rider/rate", &ApiServer::postRiderRate);
+    addRoute("GET", "/api/rider/history", &ApiServer::getRiderHistory);
+
+    addRoute("POST", "/api/driver/online", &ApiServer::postDriverOnline);
+    addRoute("POST", "/api/driver/offline", &ApiServer::postDriverOffline);
+    addRoute("GET", "/api/driver/current", &ApiServer::getDriverCurrent);
+    addRoute("POST", "/api/driver/accept", &ApiServer::postDriverAccept);
+    addRoute("POST", "/api/driver/reject", &ApiServer::postDriverReject);
+    addRoute("POST", "/api/driver/arrived", &ApiServer::postDriverArrived);
+    addRoute("POST", "/api/driver/start", &ApiServer::postDriverStart);
+    addRoute("POST", "/api/driver/complete", &ApiServer::postDriverComplete);
+    addRoute("GET", "/api/driver/history", &ApiServer::getDriverHistory);
+
+    addRoute("GET", "/api/admin/pending-drivers", &ApiServer::getPendingDrivers);
+    addRoute("POST", "/api/admin/approve", &ApiServer::postApproveDriver);
+    addRoute("POST", "/api/admin/reject", &ApiServer::postRejectDriver);
+    addRoute("GET", "/api/admin/drivers", &ApiServer::getAdminDrivers);
+    addRoute("GET", "/api/admin/rides", &ApiServer::getAdminRides);
+    addRoute("POST", "/api/admin/road", &ApiServer::postAdminRoad);
+    addRoute("POST", "/api/admin/undo", &ApiServer::postAdminUndo);
+    addRoute("GET", "/api/admin/analytics", &ApiServer::getAdminAnalytics);
+    addRoute("GET", "/api/admin/live", &ApiServer::getAdminLive);
+    addRoute("GET", "/api/admin/leaderboard", &ApiServer::getLeaderboard);
+    addRoute("POST", "/api/admin/demo/drivers", &ApiServer::postDemoDrivers);
+    addRoute("POST", "/api/admin/demo/rides", &ApiServer::postDemoRides);
+    addRoute("POST", "/api/admin/demo/speed", &ApiServer::postDemoSpeed);
+
+    addRoute("GET", "/api/map", &ApiServer::getMap);
+    addRoute("GET", "/api/search", &ApiServer::getSearch);
+    addRoute("GET", "/api/dryrun/dijkstra", &ApiServer::getDryRun);
+    addRoute("GET", "/api/ds/snapshot", &ApiServer::getSnapshot);
+    addRoute("GET", "/api/lab/trace", &ApiServer::getTraceLog);
 
     http->set_exception_handler([](const Request&, Response& res, exception_ptr) {
         sendError(res, 500, "INTERNAL", "Internal server error");

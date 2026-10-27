@@ -79,7 +79,7 @@ string Accounts::normalizePlate(string plate) {
     string out = "";
     for (int i = 0; i < (int)plate.size(); i++) {
         char c = plate[i];
-        if (c == ' ') continue;
+        if (c == ' ' || c == '-') continue;
         if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
         out += c;
     }
@@ -179,9 +179,9 @@ OpResult Accounts::registerDriver(string name, string phone, string password, st
     bool plateOk = cleanPlate.size() >= 3 && cleanPlate.size() <= 10;
     for (int i = 0; i < (int)cleanPlate.size(); i++) {
         char c = cleanPlate[i];
-        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')) plateOk = false;
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) plateOk = false;
     }
-    if (!plateOk) return errorResult(400, "INVALID_PLATE", "Plate must be 3 to 10 letters, digits or '-', e.g. KHI-1234");
+    if (!plateOk) return errorResult(400, "INVALID_PLATE", "Plate must be 3 to 10 letters or digits, e.g. KHI-1234");
     if (plateIndex.contains(cleanPlate)) return errorResult(409, "DUPLICATE_PLATE", "This plate number is already registered");
     if (homeArea < 0 || homeArea >= areaCount) return errorResult(400, "INVALID_AREA", "Unknown home area");
 

@@ -1,4 +1,6 @@
 #pragma once
+#include "json.hpp"
+
 #include <mutex>
 #include <string>
 #include <thread>
@@ -13,9 +15,12 @@ struct Request;
 struct Response;
 }
 
-// REST API + static frontend. One mutex guards the ride system for the
-// clock thread and every request handler. Handlers are split by portal
-// into PublicRoutes.cpp, RiderRoutes.cpp, DriverRoutes.cpp and AdminRoutes.cpp.
+class ApiServer;
+typedef void (ApiServer::*RouteHandler)(const httplib::Request&, httplib::Response&);
+
+// REST API + static frontend. One mutex guards the ride system for the clock
+// thread and every request. Handlers are split by portal: AuthRoutes.cpp,
+// RiderRoutes.cpp, DriverRoutes.cpp, AdminRoutes.cpp and LabRoutes.cpp.
 class ApiServer {
 public:
     ApiServer(RideSystem& systemRef, string staticFolder);
@@ -33,12 +38,59 @@ private:
     httplib::Server* http;
 
     bool isRunning();
-    void registerRoutes();
     void clockLoop();
+    void registerRoutes();
+    void addRoute(string method, string path, RouteHandler handler);
+    bool authorize(const httplib::Request& req, httplib::Response& res, Role needed, int& userId);
+    void reply(httplib::Response& res, const nlohmann::json& data, const DSTrace& trace, string source);
+    void replyResult(httplib::Response& res, const OpResult& r, const DSTrace& trace, string source);
+
+    void postRegisterRider(const httplib::Request& req, httplib::Response& res);
+    void postRegisterDriver(const httplib::Request& req, httplib::Response& res);
+    void postLogin(const httplib::Request& req, httplib::Response& res);
+    void postLogout(const httplib::Request& req, httplib::Response& res);
+    void getMe(const httplib::Request& req, httplib::Response& res);
+
+    void getRiderQuote(const httplib::Request& req, httplib::Response& res);
+    void postRiderBook(const httplib::Request& req, httplib::Response& res);
+    void postRiderCancel(const httplib::Request& req, httplib::Response& res);
+    void getRiderCurrent(const httplib::Request& req, httplib::Response& res);
+    void postRiderRate(const httplib::Request& req, httplib::Response& res);
+    void getRiderHistory(const httplib::Request& req, httplib::Response& res);
+
+    void postDriverOnline(const httplib::Request& req, httplib::Response& res);
+    void postDriverOffline(const httplib::Request& req, httplib::Response& res);
+    void getDriverCurrent(const httplib::Request& req, httplib::Response& res);
+    void postDriverAccept(const httplib::Request& req, httplib::Response& res);
+    void postDriverReject(const httplib::Request& req, httplib::Response& res);
+    void postDriverArrived(const httplib::Request& req, httplib::Response& res);
+    void postDriverStart(const httplib::Request& req, httplib::Response& res);
+    void postDriverComplete(const httplib::Request& req, httplib::Response& res);
+    void getDriverHistory(const httplib::Request& req, httplib::Response& res);
+
+    void getPendingDrivers(const httplib::Request& req, httplib::Response& res);
+    void postApproveDriver(const httplib::Request& req, httplib::Response& res);
+    void postRejectDriver(const httplib::Request& req, httplib::Response& res);
+    void getAdminDrivers(const httplib::Request& req, httplib::Response& res);
+    void getAdminRides(const httplib::Request& req, httplib::Response& res);
+    void postAdminRoad(const httplib::Request& req, httplib::Response& res);
+    void postAdminUndo(const httplib::Request& req, httplib::Response& res);
+    void getAdminAnalytics(const httplib::Request& req, httplib::Response& res);
+    void getAdminLive(const httplib::Request& req, httplib::Response& res);
+    void getLeaderboard(const httplib::Request& req, httplib::Response& res);
+    void postDemoDrivers(const httplib::Request& req, httplib::Response& res);
+    void postDemoRides(const httplib::Request& req, httplib::Response& res);
+    void postDemoSpeed(const httplib::Request& req, httplib::Response& res);
 
     void getMap(const httplib::Request& req, httplib::Response& res);
     void getSearch(const httplib::Request& req, httplib::Response& res);
-    void getQuote(const httplib::Request& req, httplib::Response& res);
     void getDryRun(const httplib::Request& req, httplib::Response& res);
     void getSnapshot(const httplib::Request& req, httplib::Response& res);
+    void getTraceLog(const httplib::Request& req, httplib::Response& res);
+    nlohmann::json heapSnapshot();
+    nlohmann::json queueSnapshot();
+    nlohmann::json candidateSnapshot();
+    nlohmann::json trieSnapshot(string prefix);
+    nlohmann::json avlSnapshot();
+    nlohmann::json stackSnapshot();
 };
