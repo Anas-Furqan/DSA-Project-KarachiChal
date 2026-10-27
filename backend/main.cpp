@@ -43,13 +43,18 @@ int main(int argc, char** argv) {
     if (staticDir.empty()) cerr << "Warning: frontend/ not found, serving API only." << endl;
 
     RideSystem* sys = new RideSystem();
+    string dataFolder = mapPath.substr(0, mapPath.size() - string("karachi_map.json").size());
     string error;
-    if (!sys->init(mapPath, error)) {
+    string log;
+    if (!sys->init(mapPath, dataFolder, error, log)) {
         cerr << "Map error: " << error << endl;
         delete sys;
         return 1;
     }
-    cout << "KarachiChal: " << sys->map().areaCount() << " areas, " << sys->map().graph().roadCount() << " roads" << endl;
+    if (!log.empty()) cerr << log;
+    cout << "KarachiChal: " << sys->map().areaCount() << " areas, " << sys->map().graph().roadCount() << " roads, "
+         << sys->accounts().driverCount() << " drivers, " << sys->accounts().riderCount() << " riders, " << sys->rideCount()
+         << " rides" << endl;
     cout << "Open http://localhost:" << port << endl;
 
     ApiServer server(*sys, staticDir);

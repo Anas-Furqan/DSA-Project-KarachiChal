@@ -1096,20 +1096,264 @@ void testAccountsBadDataFiles() {
 
 // ---------------------------------------------------------- RideSystem
 
+void resetRideFiles(string folder) {
+    resetAccountFiles(folder);
+    removeTestFiles(folder + "rides.json");
+    removeTestFiles(folder + "roads.json");
+}
+
+bool traceHas(const DSTrace& trace, string text) {
+    for (TraceNode* t = trace.getHead(); t != NULL; t = t->next) {
+        if (t->detail.find(text) != string::npos) return true;
+    }
+    return false;
+}
+
+// RideSystem on the 6-node dry run map (A..F = areas 0..5), data files in build/rs_*
+struct Flow {
+    RideSystem* sys;
+    DSTrace trace;
+    int phoneCounter;
+
+    Flow(bool freshFiles) {
+        if (freshFiles) resetRideFiles("build/rs_");
+        writeRawFile("build/dry_map.json", dryRunMapJson());
+        phoneCounter = 0;
+        sys = new RideSystem();
+        string error;
+        string log;
+        sys->init("build/dry_map.json", "build/rs_", error, log);
+    }
+
+    ~Flow() {
+        delete sys;
+    }
+
+    string nextPhone() {
+        phoneCounter++;
+        return "0300000" + to_string(1000 + phoneCounter);
+    }
+
+    int addRider(string name) {
+        return sys->accounts().registerRider(name, nextPhone(), "secret1", false).id;
+    }
+
+    int addDriver(string name, string type, int area) {
+        int id = sys->accounts().registerDriver(name, nextPhone(), "secret1", type, "KHI" + to_string(phoneCounter), area, 6,
+                                                false).id;
+        sys->approveDriver(id, trace);
+        sys->goOnline(id, area, trace);
+        return id;
+    }
+
+    Driver* driver(int id) {
+        return sys->accounts().findDriver(id);
+    }
+
+    Ride* ride(int id) {
+        return sys->findRide(id);
+    }
+};
+
 void testRideSystemClock() {
-    RideSystem* sys = new RideSystem();
-    string error;
-    CHECK(sys->init("data/karachi_map.json", error));
-    CHECK(sys->now() == 0);
-    sys->advance(2.5);
-    CHECK(nearlyEqual(sys->now(), 2.5));
-    CHECK(sys->getDemoSpeed() == 10);
-    CHECK(!sys->setDemoSpeed(0) && !sys->setDemoSpeed(100));
-    CHECK(sys->setDemoSpeed(20) && sys->getDemoSpeed() == 20);
+    Flow f(true);
+    CHECK(f.sys->now() == 0);
+    f.sys->advance(2.5);
+    CHECK(nearlyEqual(f.sys->now(), 2.5));
+    CHECK(f.sys->getDemoSpeed() == 10);
+    CHECK(!f.sys->setDemoSpeed(0) && !f.sys->setDemoSpeed(100));
+    CHECK(f.sys->setDemoSpeed(20) && f.sys->getDemoSpeed() == 20);
     RideSystem* broken = new RideSystem();
-    CHECK(!broken->init("missing.json", error));
+    string error;
+    string log;
+    CHECK(!broken->init("missing.json", "build/rs_", error, log));
     delete broken;
-    delete sys;
+}
+
+// Candidate heap dry run 1: MINI drivers at D (8 km) and E (10 km), a BIKE at B.
+// Booking A -> F offers D first; D rejects, so E gets it with just one more popMin.
+void testOfferNearestThenNext() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    int eDriver = f.addDriver("Driver E", "MINI", 4);
+    f.addDriver("Bike B", "BIKE", 1);
+    OpResult booked = f.sys->book(rider, 0, 5, RideType::MINI, f.trace);
+    CHECK(booked.ok);
+    Ride* r = f.ride(booked.id);
+    CHECK(r->status == RideStatus::WAITING && r->fare == 640);
+    CHECK(r->offerDriverId == dDriver && f.driver(dDriver)->status == DriverStatus::OFFERED);
+    CHECK(r->candidates != NULL && r->candidates->size() == 1);
+    CHECK(f.sys->rejectOffer(dDriver, f.trace).ok);
+    CHECK(r->offerDriverId == eDriver && r->offersMade == 2);
+    CHECK(f.driver(dDriver)->status == DriverStatus::AVAILABLE);
+    CHECK(f.sys->acceptOffer(eDriver, f.trace).ok);
+    CHECK(r->status == RideStatus::ASSIGNED && r->driverId == eDriver && r->candidates == NULL);
+    CHECK(f.sys->acceptOffer(eDriver, f.trace).code == "NO_OFFER");
+    CHECK(f.sys->acceptOffer(dDriver, f.trace).code == "NO_OFFER");
+}
+
+// Candidate heap dry run 2 (lazy deletion): heap holds D, E, F. E goes offline while
+// D has the offer. When D rejects, E is popped but skipped, and F gets the offer.
+void testOfferSkipsUnavailableDriver() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    int eDriver = f.addDriver("Driver E", "MINI", 4);
+    int fDriver = f.addDriver("Driver F", "MINI", 5);
+    Ride* r = f.ride(f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id);
+    CHECK(r->offerDriverId == dDriver && r->candidates->size() == 2);
+    CHECK(f.sys->goOffline(eDriver, f.trace).ok);
+    DSTrace rejectTrace;
+    f.sys->rejectOffer(dDriver, rejectTrace);
+    CHECK(traceHas(rejectTrace, "Skipped Driver E"));
+    CHECK(r->offerDriverId == fDriver);
+    CHECK(r->candidates->size() == 0);
+    CHECK(f.sys->rejectOffer(fDriver, f.trace).ok);
+    CHECK(r->offerDriverId == -1 && r->inQueue && f.sys->waitingQueue().size() == 1);
+}
+
+void testOfferTimeout() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    int eDriver = f.addDriver("Driver E", "MINI", 4);
+    Ride* r = f.ride(f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id);
+    f.sys->advance(29);
+    CHECK(r->offerDriverId == dDriver);
+    f.sys->advance(2);
+    CHECK(r->offerDriverId == eDriver);
+    CHECK(f.driver(dDriver)->status == DriverStatus::AVAILABLE);
+    CHECK(f.sys->acceptOffer(dDriver, f.trace).code == "NO_OFFER");
+    CHECK(f.driver(dDriver)->notifications.size() >= 2);
+}
+
+// Waiting queue: no drivers, a MINI ride then an AC ride wait. An AC driver comes
+// online and takes the AC ride; a MINI driver then dequeues the front ride.
+void testWaitingQueueServedWhenDriverOnline() {
+    Flow f(true);
+    int ali = f.addRider("Ali");
+    int sara = f.addRider("Sara");
+    Ride* mini = f.ride(f.sys->book(ali, 0, 5, RideType::MINI, f.trace).id);
+    Ride* ac = f.ride(f.sys->book(sara, 1, 3, RideType::AC, f.trace).id);
+    CHECK(f.sys->waitingQueue().size() == 2 && mini->inQueue && ac->inQueue);
+    int acDriver = f.addDriver("AC Driver", "AC", 2);
+    CHECK(ac->offerDriverId == acDriver && !ac->inQueue);
+    int front = 0;
+    CHECK(f.sys->waitingQueue().size() == 1 && f.sys->waitingQueue().peekFront(front) && front == mini->id);
+    int miniDriver = f.addDriver("Mini Driver", "MINI", 5);
+    CHECK(mini->offerDriverId == miniDriver && f.sys->waitingQueue().isEmpty());
+}
+
+void testFullTripAndRating() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    int rideId = f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id;
+    Ride* r = f.ride(rideId);
+    CHECK(f.sys->driverArrived(dDriver, f.trace).code == "WRONG_STATE");
+    CHECK(f.sys->acceptOffer(dDriver, f.trace).ok);
+    CHECK(f.sys->driverArrived(dDriver, f.trace).code == "NOT_THERE_YET");
+    CHECK(f.sys->startTrip(dDriver, f.trace).code == "WRONG_STATE");
+    f.sys->advance(100);
+    CHECK(f.driver(dDriver)->reachedTarget && f.driver(dDriver)->areaId == 0);
+    CHECK(f.sys->driverArrived(dDriver, f.trace).ok && r->status == RideStatus::ARRIVED);
+    CHECK(f.sys->cancelRide(rider, f.trace).code == "CANCEL_NOT_ALLOWED");
+    CHECK(f.sys->goOffline(dDriver, f.trace).code == "ON_RIDE");
+    CHECK(f.sys->startTrip(dDriver, f.trace).ok && r->status == RideStatus::IN_PROGRESS);
+    CHECK(f.sys->completeTrip(dDriver, f.trace).code == "NOT_THERE_YET");
+    CHECK(f.sys->rateRide(rider, rideId, 5, f.trace).code == "NOT_COMPLETED");
+    f.sys->advance(200);
+    CHECK(f.sys->completeTrip(dDriver, f.trace).ok);
+    CHECK(f.sys->completeTrip(dDriver, f.trace).code == "WRONG_STATE");
+    CHECK(r->status == RideStatus::COMPLETED && r->waitSeconds > 0);
+    Driver* d = f.driver(dDriver);
+    CHECK(d->status == DriverStatus::AVAILABLE && d->areaId == 5 && nearlyEqual(d->earnings, 640) && d->trips == 1);
+    CHECK(d->history.size() == 1 && f.sys->accounts().findRider(rider)->history.size() == 1);
+    CHECK(f.sys->accounts().findRider(rider)->activeRideId == -1);
+    CHECK(f.sys->rateRide(rider, rideId, 0, f.trace).code == "INVALID_RATING");
+    CHECK(f.sys->rateRide(rider + 1, rideId, 5, f.trace).code == "RIDE_NOT_FOUND");
+    CHECK(f.sys->rateRide(rider, rideId, 4, f.trace).ok);
+    CHECK(f.sys->rateRide(rider, rideId, 5, f.trace).code == "ALREADY_RATED");
+    CHECK(d->rating == 400 && f.sys->accounts().leaderboard().contains(400, dDriver));
+    CHECK(f.sys->book(rider, 5, 0, RideType::MINI, f.trace).ok);
+}
+
+void testCancelRules() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    CHECK(f.sys->cancelRide(rider, f.trace).code == "NO_ACTIVE_RIDE");
+    int first = f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id;
+    CHECK(f.sys->book(rider, 1, 2, RideType::MINI, f.trace).code == "ACTIVE_RIDE");
+    CHECK(f.sys->cancelRide(rider, f.trace).ok);
+    CHECK(f.ride(first)->status == RideStatus::CANCELLED && f.ride(first)->cancelReason == "Cancelled by rider");
+    CHECK(f.driver(dDriver)->status == DriverStatus::AVAILABLE);
+    int second = f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id;
+    f.sys->acceptOffer(dDriver, f.trace);
+    f.sys->advance(20);
+    CHECK(f.sys->cancelRide(rider, f.trace).ok);
+    CHECK(f.ride(second)->status == RideStatus::CANCELLED);
+    CHECK(f.driver(dDriver)->status == DriverStatus::AVAILABLE && f.driver(dDriver)->rideId == -1);
+    f.sys->advance(200);
+    CHECK(f.driver(dDriver)->status == DriverStatus::AVAILABLE);
+}
+
+void testDriverOnlineRules() {
+    Flow f(true);
+    int pending = f.sys->accounts().registerDriver("New", "03009990001", "secret1", "MINI", "NEW1", 0, 6, false).id;
+    CHECK(f.sys->goOnline(pending, 0, f.trace).code == "NOT_APPROVED");
+    f.sys->rejectDriver(pending, f.trace);
+    CHECK(f.sys->goOnline(pending, 0, f.trace).code == "REJECTED");
+    int rider = f.addRider("Ali");
+    int dDriver = f.addDriver("Driver D", "MINI", 3);
+    int eDriver = f.addDriver("Driver E", "MINI", 4);
+    CHECK(f.sys->goOnline(dDriver, 99, f.trace).code == "INVALID_AREA");
+    Ride* r = f.ride(f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id);
+    CHECK(f.sys->goOffline(dDriver, f.trace).ok);
+    CHECK(f.driver(dDriver)->status == DriverStatus::OFFLINE && r->offerDriverId == eDriver);
+    CHECK(f.sys->goOffline(dDriver, f.trace).ok);
+}
+
+void testRestartKeepsData() {
+    int rider = 0;
+    int dDriver = 0;
+    int doneRide = 0;
+    int openRide = 0;
+    {
+        Flow f(true);
+        rider = f.addRider("Ali");
+        dDriver = f.addDriver("Driver D", "MINI", 3);
+        doneRide = f.sys->book(rider, 0, 5, RideType::MINI, f.trace).id;
+        f.sys->acceptOffer(dDriver, f.trace);
+        f.sys->advance(100);
+        f.sys->driverArrived(dDriver, f.trace);
+        f.sys->startTrip(dDriver, f.trace);
+        f.sys->advance(200);
+        f.sys->completeTrip(dDriver, f.trace);
+        f.sys->rateRide(rider, doneRide, 5, f.trace);
+        openRide = f.sys->book(rider, 5, 0, RideType::MINI, f.trace).id;
+        f.sys->acceptOffer(dDriver, f.trace);
+    }
+    Flow g(false);
+    CHECK(g.sys->rideCount() == 2);
+    CHECK(g.ride(doneRide)->status == RideStatus::COMPLETED && g.ride(doneRide)->rating == 5);
+    CHECK(g.ride(openRide)->status == RideStatus::CANCELLED && g.ride(openRide)->cancelReason == "Server restarted");
+    CHECK(g.sys->accounts().findRider(rider)->history.size() == 2);
+    CHECK(g.sys->accounts().findRider(rider)->history.getHead()->value == openRide);
+    CHECK(g.driver(dDriver)->status == DriverStatus::OFFLINE && g.driver(dDriver)->rating == 500);
+    CHECK(g.driver(dDriver)->history.size() == 2 && g.driver(dDriver)->trips == 1);
+    CHECK(g.sys->book(rider, 0, 1, RideType::MINI, g.trace).id == openRide + 1);
+}
+
+void testCorruptedRidesFile() {
+    resetRideFiles("build/rs_");
+    writeRawFile("build/rs_rides.json", "[{\"id\": 1001, \"riderId\": 1, oops");
+    Flow f(false);
+    CHECK(f.sys->rideCount() == 0);
+    CHECK(Storage::fileExists("build/rs_rides.json.bad"));
+    int rider = f.addRider("Ali");
+    CHECK(f.sys->book(rider, 0, 1, RideType::MINI, f.trace).ok);
 }
 
 void testTraceCap() {
@@ -1185,6 +1429,15 @@ int main() {
     runTest("accounts_save_and_reload", testAccountsSaveAndReload);
     runTest("accounts_bad_data_files", testAccountsBadDataFiles);
     runTest("ride_system_clock", testRideSystemClock);
+    runTest("offer_nearest_then_next", testOfferNearestThenNext);
+    runTest("offer_skips_unavailable_driver", testOfferSkipsUnavailableDriver);
+    runTest("offer_timeout", testOfferTimeout);
+    runTest("waiting_queue_served_when_driver_online", testWaitingQueueServedWhenDriverOnline);
+    runTest("full_trip_and_rating", testFullTripAndRating);
+    runTest("cancel_rules", testCancelRules);
+    runTest("driver_online_rules", testDriverOnlineRules);
+    runTest("restart_keeps_data", testRestartKeepsData);
+    runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);
 
     cout << endl << passedTests << " passed, " << failedTests << " failed, " << passedTests + failedTests << " total" << endl;

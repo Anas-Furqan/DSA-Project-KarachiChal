@@ -3,6 +3,7 @@
 
 #include "ds/Graph.h"
 #include "ds/LinkedList.h"
+#include "ds/MinHeap.h"
 
 using namespace std;
 
@@ -50,6 +51,34 @@ struct Motion {
     double endTime() const;
     int legAt(double t) const;
     void clear();
+};
+
+struct Ride {
+    int id;
+    int riderId;
+    int driverId;
+    int pickup;
+    int drop;
+    RideType type;
+    RideStatus status;
+    double distanceKm;
+    double surge;
+    int fare;
+    long long createdAt;
+    long long finishedAt;
+    double requestTime;
+    double waitSeconds;
+    int tripNodes[MAX_ROUTE];
+    int tripCount;
+    string cancelReason;
+    int rating;
+    int eventVersion;
+    int offerDriverId;
+    double offerExpires;
+    int offersMade;
+    bool inQueue;
+    MinHeap* candidates;
+    LinkedList declined;
 };
 
 struct Rider {
