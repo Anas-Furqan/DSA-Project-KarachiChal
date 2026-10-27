@@ -1,4 +1,5 @@
 #include "core/Models.h"
+#include <chrono>
 #include <cmath>
 
 using namespace std;
@@ -124,4 +125,8 @@ int Motion::legAt(double t) const {
 
 void Motion::clear() {
     legCount = 0;
+}
+
+long long epochSeconds() {
+    return chrono::duration_cast<chrono::seconds>(chrono::system_clock::now().time_since_epoch()).count();
 }

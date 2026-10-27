@@ -2,6 +2,7 @@
 #include <string>
 
 #include "ds/Graph.h"
+#include "ds/LinkedList.h"
 
 using namespace std;
 
@@ -35,6 +36,8 @@ struct OpResult {
 OpResult okResult(int id, string message);
 OpResult errorResult(int httpStatus, string code, string message);
 
+long long epochSeconds();
+
 // Leg i goes nodes[i] -> nodes[i+1] between legStart[i] and legEnd[i] (seconds on the system clock).
 struct Motion {
     int nodes[MAX_ROUTE];
@@ -47,4 +50,39 @@ struct Motion {
     double endTime() const;
     int legAt(double t) const;
     void clear();
+};
+
+struct Rider {
+    int id;
+    string name;
+    string phone;
+    string passwordHash;
+    int activeRideId;
+    bool isDemo;
+    long long createdAt;
+    LinkedList history;
+};
+
+struct Driver {
+    int id;
+    string name;
+    string phone;
+    string passwordHash;
+    RideType type;
+    string plate;
+    int homeArea;
+    DriverStatus status;
+    int areaId;
+    double ratingSum;
+    int ratingCount;
+    int rating;
+    double earnings;
+    int trips;
+    int rideId;
+    Motion motion;
+    bool reachedTarget;
+    bool isDemo;
+    long long createdAt;
+    LinkedList history;
+    LinkedList notifications;
 };

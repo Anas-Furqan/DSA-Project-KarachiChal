@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string>
 
+#include "core/Accounts.h"
 #include "core/BFS.h"
 #include "core/CityMap.h"
 #include "core/Dijkstra.h"
@@ -945,6 +946,154 @@ void testStorageRecoversTmpFile() {
     removeTestFiles(path);
 }
 
+// ------------------------------------------------------------ Accounts
+
+void resetAccountFiles(string folder) {
+    removeTestFiles(folder + "users.json");
+    removeTestFiles(folder + "drivers.json");
+}
+
+void testAccountsRegisterRider() {
+    resetAccountFiles("build/acc_");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    OpResult r = a.registerRider("Ali Khan", "03001234567", "secret1", false);
+    CHECK(r.ok && r.id == 1);
+    CHECK(a.registerRider("Sara", "03001234567", "secret2", false).code == "DUPLICATE_PHONE");
+    CHECK(a.registerRider("", "03001112222", "secret1", false).code == "MISSING_FIELD");
+    CHECK(a.registerRider("   ", "03001112222", "secret1", false).code == "MISSING_FIELD");
+    CHECK(a.registerRider("Sara", "", "secret1", false).code == "MISSING_FIELD");
+    CHECK(a.registerRider("Sara", "0300-111", "secret1", false).code == "INVALID_PHONE");
+    CHECK(a.registerRider("Sara", "03001112222", "", false).code == "MISSING_FIELD");
+    CHECK(a.registerRider("Sara", "03001112222", "abc", false).code == "SHORT_PASSWORD");
+    CHECK(a.registerRider(string(41, 'x'), "03001112222", "secret1", false).code == "INVALID_NAME");
+    CHECK(a.riderCount() == 1);
+    CHECK(a.findRider(1)->passwordHash != "secret1");
+    CHECK(a.findRider(1)->passwordHash == Accounts::hashPassword("03001234567", "secret1"));
+}
+
+void testAccountsRegisterDriver() {
+    resetAccountFiles("build/acc_");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    OpResult d = a.registerDriver("Bilal", "03111111111", "driver1", "mini", "khi 1234", 3, 30, false);
+    CHECK(d.ok);
+    Driver* bilal = a.findDriver(d.id);
+    CHECK(bilal->status == DriverStatus::PENDING && bilal->plate == "KHI1234" && bilal->type == RideType::MINI);
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "AC", "KHI1234", 3, 30, false).code == "DUPLICATE_PLATE");
+    CHECK(a.registerDriver("Omar", "03111111111", "driver2", "AC", "KHI999", 3, 30, false).code == "DUPLICATE_PHONE");
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "TRUCK", "KHI999", 3, 30, false).code == "INVALID_RIDE_TYPE");
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "AC", "K#", 3, 30, false).code == "INVALID_PLATE");
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "AC", "", 3, 30, false).code == "MISSING_FIELD");
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "AC", "KHI999", 30, 30, false).code == "INVALID_AREA");
+    CHECK(a.registerDriver("Omar", "03122222222", "driver2", "AC", "KHI999", -1, 30, false).code == "INVALID_AREA");
+    CHECK(a.registerRider("Rider", "03111111111", "secret1", false).code == "DUPLICATE_PHONE");
+    CHECK(a.driverCount() == 1 && a.pendingDrivers().size() == 1);
+}
+
+void testAccountsLoginAndSessions() {
+    resetAccountFiles("build/acc_");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    a.registerRider("Ali", "03001234567", "secret1", false);
+    a.registerDriver("Bilal", "03111111111", "driver1", "BIKE", "KHI1", 0, 30, false);
+    string token;
+    Role role = Role::NONE;
+    int id = 0;
+    CHECK(a.login("03001234567", "wrong-pass", token, role, id).code == "INVALID_LOGIN");
+    CHECK(a.login("03009999999", "secret1", token, role, id).code == "INVALID_LOGIN");
+    CHECK(a.login("", "", token, role, id).code == "MISSING_FIELD");
+    CHECK(a.login("03001234567", "secret1", token, role, id).ok);
+    CHECK(role == Role::RIDER && id == 1 && token[0] == 'R');
+    Role checked = Role::NONE;
+    int checkedId = 0;
+    CHECK(a.checkSession(token, checked, checkedId) == SessionCheck::OK);
+    CHECK(checked == Role::RIDER && checkedId == 1);
+    CHECK(a.checkSession("R-not-a-real-token", checked, checkedId) == SessionCheck::MISSING);
+    CHECK(a.checkSession("", checked, checkedId) == SessionCheck::MISSING);
+    a.logout(token);
+    CHECK(a.checkSession(token, checked, checkedId) == SessionCheck::MISSING);
+    string driverToken;
+    CHECK(a.login("03111111111", "driver1", driverToken, role, id).ok && role == Role::DRIVER);
+    CHECK(a.checkSession(driverToken, checked, checkedId) == SessionCheck::OK && checked == Role::DRIVER);
+    string adminToken;
+    CHECK(!a.login("admin", "nope", adminToken, role, id).ok);
+    CHECK(a.login("admin", "admin123", adminToken, role, id).ok && role == Role::ADMIN && id == 0);
+    CHECK(driverToken != adminToken && a.sessionTable().size() == 2);
+}
+
+// Approval queue dry run: Bilal, Omar, Usman register; approve Omar first, reject Bilal
+void testAccountsApprovalQueue() {
+    resetAccountFiles("build/acc_");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    int bilal = a.registerDriver("Bilal", "03111111111", "driver1", "BIKE", "KHI1", 0, 30, false).id;
+    int omar = a.registerDriver("Omar", "03122222222", "driver2", "MINI", "KHI2", 1, 30, false).id;
+    int usman = a.registerDriver("Usman", "03133333333", "driver3", "AC", "KHI3", 2, 30, false).id;
+    int front = 0;
+    CHECK(a.pendingDrivers().peekFront(front) && front == bilal);
+    DSTrace trace;
+    CHECK(a.approveDriver(omar, trace).ok);
+    CHECK(a.findDriver(omar)->status == DriverStatus::OFFLINE);
+    CHECK(a.findDriver(omar)->notifications.size() == 1);
+    CHECK(a.approveDriver(omar, trace).code == "NOT_PENDING");
+    CHECK(a.rejectDriver(bilal, trace).ok && a.findDriver(bilal)->status == DriverStatus::REJECTED);
+    CHECK(a.approveDriver(bilal, trace).code == "NOT_PENDING");
+    CHECK(a.approveDriver(99, trace).httpStatus == 404);
+    CHECK(a.pendingDrivers().size() == 1);
+    CHECK(a.pendingDrivers().peekFront(front) && front == usman);
+}
+
+void testAccountsSaveAndReload() {
+    resetAccountFiles("build/acc_");
+    int driverId = 0;
+    {
+        Accounts a;
+        a.setDataFolder("build/acc_");
+        a.registerRider("Ali", "03001234567", "secret1", false);
+        driverId = a.registerDriver("Bilal", "03111111111", "driver1", "MINI", "KHI1", 4, 30, false).id;
+        a.registerDriver("Omar", "03122222222", "driver2", "AC", "KHI2", 5, 30, false);
+        DSTrace trace;
+        a.approveDriver(driverId, trace);
+        a.addRating(*a.findDriver(driverId), 4, trace);
+        a.addRating(*a.findDriver(driverId), 5, trace);
+    }
+    Accounts b;
+    b.setDataFolder("build/acc_");
+    string log;
+    b.load(log);
+    CHECK(log.empty());
+    CHECK(b.riderCount() == 1 && b.driverCount() == 2);
+    Driver* d = b.findDriver(driverId);
+    CHECK(d != NULL && d->status == DriverStatus::OFFLINE && d->rating == 450 && d->ratingCount == 2);
+    CHECK(b.leaderboard().contains(450, driverId));
+    CHECK(b.pendingDrivers().size() == 1);
+    string token;
+    Role role;
+    int id = 0;
+    CHECK(b.login("03111111111", "driver1", token, role, id).ok && id == driverId);
+    CHECK(b.registerRider("New", "03001234567", "secret1", false).code == "DUPLICATE_PHONE");
+    CHECK(b.registerRider("New", "03007654321", "secret1", false).id == 2);
+}
+
+void testAccountsBadDataFiles() {
+    resetAccountFiles("build/acc_");
+    writeRawFile("build/acc_users.json", "[{\"id\": 1, \"name\": \"Ali\", \"phone\": \"03001234567\", \"passwordHash\": \"x\"},"
+                                         " {\"id\": 1, \"name\": \"Copy\", \"phone\": \"03001234568\", \"passwordHash\": \"x\"},"
+                                         " {\"id\": 2, \"name\": \"No phone\"}, 42]");
+    writeRawFile("build/acc_drivers.json", "[{\"id\": 1, \"name\": \"Bilal\", broken");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    string log;
+    a.load(log);
+    CHECK(a.riderCount() == 1 && a.findRider(1)->name == "Ali");
+    CHECK(a.driverCount() == 0);
+    CHECK(log.find("duplicate") != string::npos);
+    CHECK(log.find("missing fields") != string::npos);
+    CHECK(Storage::fileExists("build/acc_drivers.json.bad"));
+    resetAccountFiles("build/acc_");
+}
+
 // ---------------------------------------------------------- RideSystem
 
 void testRideSystemClock() {
@@ -1029,6 +1178,12 @@ int main() {
     runTest("storage_missing_file", testStorageMissingFile);
     runTest("storage_corrupted_file", testStorageCorruptedFile);
     runTest("storage_recovers_tmp_file", testStorageRecoversTmpFile);
+    runTest("accounts_register_rider", testAccountsRegisterRider);
+    runTest("accounts_register_driver", testAccountsRegisterDriver);
+    runTest("accounts_login_and_sessions", testAccountsLoginAndSessions);
+    runTest("accounts_approval_queue", testAccountsApprovalQueue);
+    runTest("accounts_save_and_reload", testAccountsSaveAndReload);
+    runTest("accounts_bad_data_files", testAccountsBadDataFiles);
     runTest("ride_system_clock", testRideSystemClock);
     runTest("trace_cap", testTraceCap);
 
