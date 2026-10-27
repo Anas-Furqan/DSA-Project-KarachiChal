@@ -14,6 +14,7 @@ RideSystem::RideSystem() {
     rides = new Ride*[rideCapacity];
     numRides = 0;
     nextRideId = 1001;
+    demoCounter = 0;
     rng.seed((unsigned)chrono::steady_clock::now().time_since_epoch().count());
 }
 

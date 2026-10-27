@@ -168,13 +168,13 @@ OpResult RideSystem::acceptOffer(int driverId, DSTrace& trace) {
     d->status = DriverStatus::TO_PICKUP;
     PathResult toPickup = Dijkstra::shortestPath(cityMap.graph(), d->areaId, r->pickup, &trace);
     startMotion(*d, toPickup);
+    trace.add("HashTable", "find", "O(1) avg", d->name + " accepted " + rideTag(r->id));
+    saveRides();
     if (d->motion.active()) {
         schedule(EventType::REACHED_PICKUP, *r, d->motion.endTime(), trace);
     } else {
-        d->reachedTarget = true;
+        onReachedPickup(*r, trace);
     }
-    trace.add("HashTable", "find", "O(1) avg", d->name + " accepted " + rideTag(r->id));
-    saveRides();
     return okResult(r->id, "Ride accepted");
 }
 

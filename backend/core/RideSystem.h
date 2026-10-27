@@ -28,7 +28,7 @@ struct DriverPosition {
 // The whole ride service: clock, event scheduler (MinHeap by time), rides,
 // offers with a candidate heap per ride, and the waiting queue.
 // RideSystem.cpp: setup, clock, events, saving. RideActions.cpp: rider and driver actions.
-// RoadControl.cpp: admin traffic / blocks, undo stack and re-routing.
+// RoadControl.cpp: admin traffic / blocks, undo stack and re-routing. DemoTools.cpp: demo data.
 class RideSystem {
 public:
     RideSystem();
@@ -55,6 +55,8 @@ public:
     OpResult setTraffic(int from, int to, double factor, DSTrace& trace);
     OpResult setBlocked(int from, int to, bool blocked, DSTrace& trace);
     OpResult undoRoadChange(DSTrace& trace);
+    OpResult addDemoDrivers(int count, DSTrace& trace);
+    OpResult addDemoRides(int count, DSTrace& trace);
 
     Ride* findRide(int id) const;
     int rideCount() const;
@@ -95,6 +97,7 @@ private:
     LinkedList active;
     LinkedQueue waiting;
     Stack roadUndo;
+    int demoCounter;
 
     Ride* addRide(Ride* r);
     void clearRides();
@@ -125,4 +128,5 @@ private:
     bool tripUsesRoad(const Ride& r, int roadId) const;
     void loadRoads(string& log);
     void saveRoads();
+    string freeDemoPhone();
 };

@@ -1445,6 +1445,24 @@ void testRoadsSurviveRestart() {
     CHECK(g.sys->undoStack().isEmpty());
 }
 
+void testDemoToolsRunByThemselves() {
+    Flow f(true);
+    CHECK(f.sys->addDemoDrivers(0, f.trace).code == "INVALID_COUNT");
+    CHECK(f.sys->addDemoDrivers(21, f.trace).code == "INVALID_COUNT");
+    CHECK(f.sys->addDemoDrivers(20, f.trace).id == 20);
+    CHECK(f.sys->addDemoRides(5, f.trace).id == 5);
+    for (int i = 0; i < 120; i++) f.sys->advance(5);
+    int completed = 0;
+    int rated = 0;
+    for (int i = 0; i < f.sys->rideCount(); i++) {
+        if (f.sys->rideAt(i)->status == RideStatus::COMPLETED) completed++;
+        if (f.sys->rideAt(i)->rating > 0) rated++;
+    }
+    CHECK(completed == 5 && rated == 5);
+    CHECK(f.sys->accounts().leaderboard().isValidAVL());
+    CHECK(f.sys->activeRides().isEmpty() && f.sys->waitingQueue().isEmpty());
+}
+
 void testCorruptedRidesFile() {
     resetRideFiles("build/rs_");
     writeRawFile("build/rs_rides.json", "[{\"id\": 1001, \"riderId\": 1, oops");
@@ -1541,6 +1559,7 @@ int main() {
     runTest("road_block_cancels_unreachable_trip", testRoadBlockCancelsUnreachableTrip);
     runTest("road_validation", testRoadValidation);
     runTest("roads_survive_restart", testRoadsSurviveRestart);
+    runTest("demo_tools_run_by_themselves", testDemoToolsRunByThemselves);
     runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);
 
