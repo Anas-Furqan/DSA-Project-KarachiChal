@@ -15,6 +15,7 @@
 #include "ds/LinkedList.h"
 #include "ds/LinkedQueue.h"
 #include "ds/MinHeap.h"
+#include "ds/Stack.h"
 #include "ds/Trie.h"
 
 using namespace std;
@@ -451,6 +452,69 @@ void testHashManyCollisions() {
     CHECK(t.longestChain() >= 1);
     t.clear();
     CHECK(t.isEmpty());
+}
+
+
+// --------------------------------------------------------------- Stack
+
+RoadChange makeChange(int roadId, double oldTraffic, bool oldBlocked, double newTraffic, bool newBlocked) {
+    RoadChange c;
+    c.roadId = roadId;
+    c.oldTraffic = oldTraffic;
+    c.oldBlocked = oldBlocked;
+    c.newTraffic = newTraffic;
+    c.newBlocked = newBlocked;
+    return c;
+}
+
+void testStackPushPopOrder() {
+    Stack s;
+    CHECK(s.isEmpty());
+    s.push(makeChange(1, 1, false, 2, false));
+    s.push(makeChange(2, 1, false, 1, true));
+    s.push(makeChange(3, 2, false, 3, false));
+    CHECK(s.size() == 3);
+    RoadChange out;
+    CHECK(s.peek(out) && out.roadId == 3);
+    CHECK(s.pop(out) && out.roadId == 3);
+    CHECK(s.pop(out) && out.roadId == 2);
+    CHECK(s.pop(out) && out.roadId == 1);
+    CHECK(s.isEmpty() && s.getTop() == NULL);
+}
+
+void testStackEmpty() {
+    Stack s;
+    RoadChange out = makeChange(-1, 0, false, 0, false);
+    CHECK(!s.pop(out));
+    CHECK(!s.peek(out));
+    CHECK(out.roadId == -1);
+    for (int i = 0; i < 10000; i++) s.push(makeChange(i, 1, false, 1, true));
+    CHECK(s.size() == 10000);
+    s.clear();
+    CHECK(s.size() == 0);
+}
+
+// Stack dry run: block D-E, block B-D, then undo twice
+void testStackUndoTwoBlocks() {
+    Graph g;
+    buildDryRunGraph(g);
+    Stack undo;
+    int roads[2] = {g.findRoad(3, 4), g.findRoad(1, 3)};
+    for (int i = 0; i < 2; i++) {
+        const Road& r = g.getRoad(roads[i]);
+        undo.push(makeChange(roads[i], r.trafficFactor, r.blocked, r.trafficFactor, true));
+        g.setBlocked(r.from, r.to, true);
+    }
+    CHECK(!g.isUsable(roads[0]) && !g.isUsable(roads[1]));
+    CHECK(nearlyEqual(Dijkstra::shortestPath(g, 0, 5).distance, 15.0));
+    RoadChange c;
+    CHECK(undo.pop(c) && c.roadId == roads[1]);
+    g.setBlocked(g.getRoad(c.roadId).from, g.getRoad(c.roadId).to, c.oldBlocked);
+    CHECK(g.isUsable(roads[1]) && !g.isUsable(roads[0]));
+    CHECK(undo.pop(c) && c.roadId == roads[0]);
+    g.setBlocked(g.getRoad(c.roadId).from, g.getRoad(c.roadId).to, c.oldBlocked);
+    CHECK(g.isUsable(roads[0]));
+    CHECK(!undo.pop(c));
 }
 
 // ---------------------------------------------------------------- Trie
@@ -1122,6 +1186,9 @@ int main() {
     runTest("hash_negatives_and_counters", testHashNegativesAndCounters);
     runTest("hash_rehash_10k", testHashRehash10k);
     runTest("hash_many_collisions", testHashManyCollisions);
+    runTest("stack_push_pop_order", testStackPushPopOrder);
+    runTest("stack_empty_and_large", testStackEmpty);
+    runTest("stack_undo_two_blocks", testStackUndoTwoBlocks);
     runTest("trie_case1_shared_prefix", testTrieCase1SharedPrefix);
     runTest("trie_case2_case_insensitive", testTrieCase2CaseInsensitive);
     runTest("trie_case3_no_match", testTrieCase3NoMatch);
