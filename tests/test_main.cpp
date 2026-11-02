@@ -8,6 +8,7 @@
 #include "core/BFS.h"
 #include "core/CityMap.h"
 #include "core/Dijkstra.h"
+#include "core/LearnExamples.h"
 #include "core/Models.h"
 #include "core/RideSystem.h"
 #include "core/Storage.h"
@@ -185,18 +186,9 @@ void testHeapLarge10k() {
 
 // Graph used by every Dijkstra dry run in docs/DRY_RUNS.md:
 // A-B 4, A-C 2, B-C 1, B-D 5, C-D 8, C-E 10, D-E 2, D-F 6, E-F 3
+// the same function builds the Learning Mode "small example"
 void buildDryRunGraph(Graph& g) {
-    string names[6] = {"A", "B", "C", "D", "E", "F"};
-    for (int i = 0; i < 6; i++) g.addNode(names[i], 0, i);
-    g.addEdge(0, 1, 4);
-    g.addEdge(0, 2, 2);
-    g.addEdge(1, 2, 1);
-    g.addEdge(1, 3, 5);
-    g.addEdge(2, 3, 8);
-    g.addEdge(2, 4, 10);
-    g.addEdge(3, 4, 2);
-    g.addEdge(3, 5, 6);
-    g.addEdge(4, 5, 3);
+    buildExampleGraph(g);
 }
 
 bool pathIs(const PathResult& p, int expected[], int n) {
@@ -295,6 +287,30 @@ void testDijkstraTraceSteps() {
     DSTrace trace;
     Dijkstra::shortestPath(g, 0, 5, &trace);
     CHECK(trace.size() > 0 && !trace.isTruncated());
+}
+
+// Learning Mode example cases: one step per row of the DRY_RUNS.md tables
+void testLearnDijkstraExamples() {
+    int expectedSteps[4] = {9, 7, 10, 4};
+    double expectedKm[4] = {13, 12, 0, 9};
+    bool expectedFound[4] = {true, true, false, true};
+    for (int c = 1; c <= 4; c++) {
+        Graph g;
+        int src = 0;
+        int dst = 0;
+        string title;
+        CHECK(exampleDijkstraCase(c, g, src, dst, title));
+        DijkstraTrace t;
+        Dijkstra::traceSteps(g, src, dst, t);
+        CHECK(t.stepCount == expectedSteps[c - 1]);
+        CHECK(t.result.found == expectedFound[c - 1]);
+        if (expectedFound[c - 1]) CHECK(nearlyEqual(t.result.distance, expectedKm[c - 1]));
+    }
+    Graph g;
+    int src = 0;
+    int dst = 0;
+    string title;
+    CHECK(!exampleDijkstraCase(5, g, src, dst, title));
 }
 
 // --------------------------------------------------------- LinkedQueue
@@ -1788,6 +1804,7 @@ int main() {
     runTest("dijkstra_same_node_and_invalid", testDijkstraSameNodeAndInvalid);
     runTest("dijkstra_all_distances", testDijkstraAllDistances);
     runTest("dijkstra_trace_steps", testDijkstraTraceSteps);
+    runTest("learn_dijkstra_examples", testLearnDijkstraExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

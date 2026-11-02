@@ -3,6 +3,7 @@
 //   sources: ["live", "example"]          which inputs it supports
 //   controls(source, algo) -> html         extra inputs (case, from/to, prefix, ...)
 //   query(source, root, algo) -> string    query string for the endpoint
+//   prepare(source)                       optional async loading before the first query
 //   setup(ctx, data)                      draws the static parts once per run
 //   render(ctx, step, index, data)        draws one step into ctx.visual and ctx.state
 //   destroy(ctx)                          optional clean-up (maps)
@@ -31,19 +32,19 @@ const LearnPlayer = {
         <button class="btn ghost icon-btn" data-lp="close" aria-label="Close dry run"><i data-lucide="x"></i></button>
         <div class="mr-auto min-w-0"><h2 class="text-lg truncate">${UI.escape(algo.name)} <span class="text-muted font-semibold">· dry run</span></h2>
           <p class="text-xs text-muted truncate" data-lp="input"></p></div>
-        <div class="tabs !p-0.5">${viz.sources.map((s) => `<button class="tab !py-1.5 !text-xs" data-src="${s}">${s === "live" ? "Use live data" : "Use small example"}</button>`).join("")}</div>
+        <div class="tabs !p-0.5">${viz.sources.map((s) => `<button class="tab !py-1.5 !text-xs whitespace-nowrap" data-src="${s}">${s === "live" ? "Use live data" : "Use small example"}</button>`).join("")}</div>
         <div class="flex flex-wrap items-center gap-2" data-lp="controls"></div>
         <button class="btn dark !py-2" data-lp="run"><i data-lucide="rotate-cw"></i>Run</button>
       </header>
       <main class="flex-1 min-h-0 grid lg:grid-cols-[1fr_400px]">
         <div class="relative min-h-[300px] lg:min-h-0 overflow-auto p-3 sm:p-5" data-lp="visual"></div>
         <div class="min-h-0 overflow-y-auto border-t lg:border-t-0 lg:border-l border-line bg-surface p-4 flex flex-col gap-4">
-          <div class="rounded-2xl bg-brand-soft p-4">
+          <div class="shrink-0 rounded-2xl bg-brand-soft p-4">
             <span class="text-[11px] font-bold uppercase tracking-wide text-brand-ink">What happens</span>
             <p class="mt-1 font-semibold" data-lp="text">Loading…</p>
           </div>
-          <pre class="rounded-2xl bg-night text-[#d9e7c4] p-3 text-xs leading-6 overflow-x-auto" data-lp="code"></pre>
-          <div data-lp="state"></div>
+          <pre class="shrink-0 rounded-2xl bg-night text-[#d9e7c4] p-3 text-xs leading-6 overflow-x-auto" data-lp="code"></pre>
+          <div class="shrink-0" data-lp="state"></div>
         </div>
       </main>
       <footer class="shrink-0 flex flex-wrap items-center gap-2 px-3 sm:px-5 py-3 border-t border-line bg-surface">
@@ -95,6 +96,7 @@ const LearnPlayer = {
     this.el("text").textContent = "Loading…";
     let data;
     try {
+      if (this.viz.prepare) await this.viz.prepare(this.source);
       const q = this.viz.query ? this.viz.query(this.source, this.root, this.algo) : "source=" + this.source;
       data = await API.get(`/api/learn/${this.algo.dryrun}/dryrun?${q}`);
     } catch (e) {

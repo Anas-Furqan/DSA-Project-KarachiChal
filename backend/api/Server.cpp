@@ -213,7 +213,7 @@ void ApiServer::registerRoutes() {
 
     addRoute("GET", "/api/map", &ApiServer::getMap);
     addRoute("GET", "/api/search", &ApiServer::getSearch);
-    addRoute("GET", "/api/dryrun/dijkstra", &ApiServer::getDryRun);
+    addRoute("GET", "/api/learn/dijkstra/dryrun", &ApiServer::getLearnDijkstra);
     addRoute("GET", "/api/ds/snapshot", &ApiServer::getSnapshot);
     addRoute("GET", "/api/lab/trace", &ApiServer::getTraceLog);
 

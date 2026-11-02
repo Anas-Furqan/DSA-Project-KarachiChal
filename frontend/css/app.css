@@ -82,6 +82,25 @@
   .sheet.expanded { height: 88dvh; }
 }
 
+/* Learning Mode graph pictures (SVG) */
+.lg-edge { stroke: rgb(var(--faint)); stroke-width: 3; transition: stroke 200ms, stroke-width 200ms; }
+.lg-edge.blocked { stroke: #dc2626; stroke-dasharray: 8 7; }
+[data-edge].relax .lg-edge { stroke: #f59e0b; stroke-width: 7; }
+[data-edge].path .lg-edge { stroke: rgb(var(--ink)); stroke-width: 8; }
+[data-edge].visit .lg-edge { stroke: rgb(var(--brand-ink)); stroke-width: 6; }
+.lg-label-bg { fill: rgb(var(--surface)); stroke: rgb(var(--line)); }
+.lg-label { font-size: 13px; font-weight: 700; fill: rgb(var(--muted)); }
+.lg-node { fill: rgb(var(--surface)); stroke: rgb(var(--faint)); stroke-width: 3; transition: fill 200ms, stroke 200ms; }
+.lg-name { font-size: 16px; font-weight: 800; fill: rgb(var(--ink)); }
+.lg-dist { font-size: 12px; font-weight: 700; fill: rgb(var(--muted)); font-family: ui-monospace, monospace; }
+[data-node].settled .lg-node { fill: rgb(var(--night)); stroke: rgb(var(--night)); }
+[data-node].settled .lg-name, [data-node].settled .lg-dist { fill: #fff; }
+[data-node].relaxed .lg-node { stroke: #f59e0b; stroke-width: 5; }
+[data-node].popped .lg-node { fill: #c1f11d; stroke: #14170f; stroke-width: 4; }
+[data-node].popped .lg-name, [data-node].popped .lg-dist { fill: #14170f; }
+[data-node].stale .lg-node { fill: rgb(var(--surface-2)); stroke-dasharray: 5 4; }
+[data-node].stale .lg-name, [data-node].stale .lg-dist { fill: rgb(var(--muted)); }
+
 /* Learning Mode targets are found by [data-learn]; this is how a highlighted one looks */
 .learn-spot { outline: 3px solid rgb(var(--brand)); outline-offset: 3px; border-radius: 12px; }
 

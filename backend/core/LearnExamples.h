@@ -1,0 +1,14 @@
+#pragma once
+#include "ds/Graph.h"
+
+using namespace std;
+
+// The small hand-traceable inputs of docs/DRY_RUNS.md. The tests and the Learning Mode
+// "small example" both use these, so the screen always matches the paper.
+
+// A-B 4, A-C 2, B-C 1, B-D 5, C-D 8, C-E 10, D-E 2, D-F 6, E-F 3.
+// lat / lng are only drawing positions (row, column) for the Learning Mode picture.
+void buildExampleGraph(Graph& g);
+
+// Dijkstra cases 1 to 4: sets up the graph for that case and returns the source and target.
+bool exampleDijkstraCase(int caseNo, Graph& g, int& src, int& dst, string& title);
