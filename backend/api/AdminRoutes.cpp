@@ -348,3 +348,79 @@ void ApiServer::postDemoSpeed(const Request& req, Response& res) {
     DSTrace trace;
     replyResult(res, okResult(speed, "Cars now drive " + to_string(speed) + "x faster than real time"), trace, "admin");
 }
+
+json settingsJson(const Settings& s) {
+    json fares;
+    for (int t = 0; t < RIDE_TYPE_COUNT; t++) {
+        json f;
+        f["base"] = s.baseFare[t];
+        f["perKm"] = s.perKmFare[t];
+        fares[rideTypeName((RideType)t)] = f;
+    }
+    json j;
+    j["minFarePercent"] = s.minFarePercent;
+    j["searchRadiusKm"] = s.searchRadiusKm;
+    j["requestTimeoutSeconds"] = s.requestTimeoutSeconds;
+    j["bidTimeoutSeconds"] = s.bidTimeoutSeconds;
+    j["maxFareMultiplier"] = s.maxFareMultiplier;
+    j["demoSpeed"] = s.demoSpeed;
+    j["fares"] = fares;
+    return j;
+}
+
+void ApiServer::getSettings(const Request& req, Response& res) {
+    int adminId = 0;
+    if (!authorize(req, res, Role::ADMIN, adminId)) return;
+    DSTrace trace;
+    sendOk(res, settingsJson(sys.settings()), trace);
+}
+
+// every field is optional; the whole set is validated in RideSystem::setSettings
+void ApiServer::postSettings(const Request& req, Response& res) {
+    int adminId = 0;
+    if (!authorize(req, res, Role::ADMIN, adminId)) return;
+    json body;
+    if (!parseBody(req, res, body)) return;
+    Settings s = sys.settings();
+    string intKeys[3] = {"minFarePercent", "requestTimeoutSeconds", "bidTimeoutSeconds"};
+    int* intValues[3] = {&s.minFarePercent, &s.requestTimeoutSeconds, &s.bidTimeoutSeconds};
+    for (int i = 0; i < 3; i++) {
+        if (!body.contains(intKeys[i])) continue;
+        if (!readInt(body, intKeys[i], *intValues[i], res)) return;
+    }
+    if (body.contains("demoSpeed") && !readInt(body, "demoSpeed", s.demoSpeed, res)) return;
+    string numberKeys[2] = {"searchRadiusKm", "maxFareMultiplier"};
+    double* numberValues[2] = {&s.searchRadiusKm, &s.maxFareMultiplier};
+    for (int i = 0; i < 2; i++) {
+        if (!body.contains(numberKeys[i])) continue;
+        if (!body[numberKeys[i]].is_number()) {
+            sendError(res, 400, "INVALID_FIELD", "Field '" + numberKeys[i] + "' must be a number");
+            return;
+        }
+        *numberValues[i] = body[numberKeys[i]].get<double>();
+    }
+    if (body.contains("fares") && body["fares"].is_object()) {
+        for (int t = 0; t < RIDE_TYPE_COUNT; t++) {
+            string name = rideTypeName((RideType)t);
+            if (!body["fares"].contains(name) || !body["fares"][name].is_object()) continue;
+            json f = body["fares"][name];
+            if (f.contains("base") && !readInt(f, "base", s.baseFare[t], res)) return;
+            if (f.contains("perKm") && !readInt(f, "perKm", s.perKmFare[t], res)) return;
+        }
+    }
+    DSTrace trace;
+    OpResult r = sys.setSettings(s);
+    if (!r.ok) {
+        sendFailure(res, r);
+        return;
+    }
+    sys.touch();
+    reply(res, settingsJson(sys.settings()), trace, "admin");
+}
+
+void ApiServer::postResetRides(const Request& req, Response& res) {
+    int adminId = 0;
+    if (!authorize(req, res, Role::ADMIN, adminId)) return;
+    DSTrace trace;
+    replyResult(res, sys.resetRides(trace), trace, "admin");
+}

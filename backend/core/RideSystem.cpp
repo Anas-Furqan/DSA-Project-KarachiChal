@@ -43,6 +43,7 @@ bool RideSystem::init(string mapFile, string folder, string& error, string& log)
     dataFolder = folder;
     surgeEngine.reset(cityMap.areaCount());
     roadUndo.clear();
+    loadSettings(log);
     loadRoads(log);
     users.setDataFolder(folder);
     users.load(log);
@@ -240,7 +241,7 @@ void RideSystem::saveRides() {
         row["bids"] = bids;
         list.push_back(row);
     }
-    Storage::writeArray(dataFolder + "rides.json", list);
+    Storage::writeJson(dataFolder + "rides.json", list);
 }
 
 int readIntField(const json& row, string key, int fallback) {
@@ -395,7 +396,70 @@ OpResult RideSystem::setSettings(const Settings& s) {
     }
     if (s.demoSpeed < 1 || s.demoSpeed > 60) return errorResult(400, "INVALID_SETTING", "Demo speed must be 1 to 60");
     config = s;
+    saveSettings();
     return okResult(0, "Settings saved");
+}
+
+void RideSystem::saveSettings() {
+    json fares;
+    for (int t = 0; t < RIDE_TYPE_COUNT; t++) {
+        json f;
+        f["base"] = config.baseFare[t];
+        f["perKm"] = config.perKmFare[t];
+        fares[rideTypeName((RideType)t)] = f;
+    }
+    json s;
+    s["minFarePercent"] = config.minFarePercent;
+    s["searchRadiusKm"] = config.searchRadiusKm;
+    s["requestTimeoutSeconds"] = config.requestTimeoutSeconds;
+    s["bidTimeoutSeconds"] = config.bidTimeoutSeconds;
+    s["maxFareMultiplier"] = config.maxFareMultiplier;
+    s["demoSpeed"] = config.demoSpeed;
+    s["fares"] = fares;
+    Storage::writeJson(dataFolder + "settings.json", s);
+}
+
+// missing values keep their defaults; values out of range are rejected as a whole
+void RideSystem::loadSettings(string& log) {
+    config = defaultSettings();
+    string warning;
+    json s = Storage::readObject(dataFolder + "settings.json", warning);
+    if (!warning.empty()) log += warning + "\n";
+    Settings loaded = config;
+    if (s.contains("minFarePercent") && s["minFarePercent"].is_number_integer()) loaded.minFarePercent = s["minFarePercent"].get<int>();
+    if (s.contains("searchRadiusKm") && s["searchRadiusKm"].is_number()) loaded.searchRadiusKm = s["searchRadiusKm"].get<double>();
+    if (s.contains("requestTimeoutSeconds") && s["requestTimeoutSeconds"].is_number_integer()) {
+        loaded.requestTimeoutSeconds = s["requestTimeoutSeconds"].get<int>();
+    }
+    if (s.contains("bidTimeoutSeconds") && s["bidTimeoutSeconds"].is_number_integer()) loaded.bidTimeoutSeconds = s["bidTimeoutSeconds"].get<int>();
+    if (s.contains("maxFareMultiplier") && s["maxFareMultiplier"].is_number()) loaded.maxFareMultiplier = s["maxFareMultiplier"].get<double>();
+    if (s.contains("demoSpeed") && s["demoSpeed"].is_number_integer()) loaded.demoSpeed = s["demoSpeed"].get<int>();
+    if (s.contains("fares") && s["fares"].is_object()) {
+        for (int t = 0; t < RIDE_TYPE_COUNT; t++) {
+            string name = rideTypeName((RideType)t);
+            if (!s["fares"].contains(name) || !s["fares"][name].is_object()) continue;
+            json f = s["fares"][name];
+            if (f.contains("base") && f["base"].is_number_integer()) loaded.baseFare[t] = f["base"].get<int>();
+            if (f.contains("perKm") && f["perKm"].is_number_integer()) loaded.perKmFare[t] = f["perKm"].get<int>();
+        }
+    }
+    if (!setSettings(loaded).ok) {
+        log += "settings.json: a value is out of range, using the defaults\n";
+        config = defaultSettings();
+        saveSettings();
+    }
+}
+
+// "Reset demo data": every ride is removed, accounts and roads stay
+OpResult RideSystem::resetRides(DSTrace& trace) {
+    int removed = numRides;
+    clearRides();
+    eventHeap.clear();
+    users.resetRideStats();
+    saveRides();
+    recomputeSurge();
+    trace.add("HashTable", "clear", "O(n)", to_string(removed) + " rides removed, accounts kept");
+    return okResult(removed, to_string(removed) + " rides removed, accounts kept");
 }
 
 // one Dijkstra from the pickup, then free drivers within the radius go into a
@@ -429,6 +493,7 @@ int RideSystem::findNearbyDrivers(int pickup, RideType type, bool anyType, doubl
 bool RideSystem::setDemoSpeed(int speed) {
     if (speed < 1 || speed > 60) return false;
     config.demoSpeed = speed;
+    saveSettings();
     return true;
 }
 

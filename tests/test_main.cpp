@@ -901,13 +901,13 @@ void testStorageSaveAndReload() {
         row["rating"] = 4.5;
         data.push_back(row);
     }
-    CHECK(Storage::writeArray(path, data));
+    CHECK(Storage::writeJson(path, data));
     CHECK(!Storage::fileExists(path + ".tmp"));
     string warning;
     json loaded = Storage::readArray(path, warning);
     CHECK(warning.empty());
     CHECK(loaded == data);
-    CHECK(Storage::writeArray(path, json::array()));
+    CHECK(Storage::writeJson(path, json::array()));
     CHECK(Storage::readArray(path, warning).size() == 0);
     removeTestFiles(path);
 }
@@ -1103,6 +1103,7 @@ void resetRideFiles(string folder) {
     resetAccountFiles(folder);
     removeTestFiles(folder + "rides.json");
     removeTestFiles(folder + "roads.json");
+    removeTestFiles(folder + "settings.json");
 }
 
 bool traceHas(const DSTrace& trace, string text) {
@@ -1156,6 +1157,13 @@ struct Flow {
     Ride* ride(int id) {
         return sys->findRide(id);
     }
+
+    // the dry runs in docs/DRY_RUNS.md use a 5 km radius
+    void setRadius(double km) {
+        Settings s = sys->settings();
+        s.searchRadiusKm = km;
+        sys->setSettings(s);
+    }
 };
 
 void testRideSystemClock() {
@@ -1200,6 +1208,7 @@ void testRequestFareLimits() {
 // the request reaches free MINI drivers within 5 km only; a driver who comes online nearby joins later
 void testRequestGoesToNearbyDrivers() {
     Flow f(true);
+    f.setRadius(5);
     int rider = f.addRider("Ali");
     int atC = f.addDriver("Mini C", "MINI", 2);
     int atB = f.addDriver("Mini B", "MINI", 1);
@@ -1547,6 +1556,7 @@ void testRoadsSurviveRestart() {
 // a BIKE at C and an offline MINI at A. Only C and B are close enough, nearest first.
 void testNearbyDriverSearch() {
     Flow f(true);
+    f.setRadius(5);
     int atC = f.addDriver("Mini C", "MINI", 2);
     int atB = f.addDriver("Mini B", "MINI", 1);
     f.addDriver("Mini D", "MINI", 3);
@@ -1587,6 +1597,46 @@ void testDemoToolsRunByThemselves() {
     CHECK(completed == 5 && rated == 5);
     CHECK(f.sys->accounts().leaderboard().isValidAVL());
     CHECK(f.sys->activeRides().isEmpty() && f.sys->searchingQueue().isEmpty());
+}
+
+void testSettingsSavedAndValidated() {
+    {
+        Flow f(true);
+        CHECK(nearlyEqual(f.sys->settings().searchRadiusKm, 8.0));
+        Settings s = f.sys->settings();
+        s.minFarePercent = 90;
+        s.perKmFare[(int)RideType::MINI] = 50;
+        CHECK(f.sys->setSettings(s).ok);
+        s.searchRadiusKm = 0;
+        CHECK(f.sys->setSettings(s).code == "INVALID_SETTING");
+        CHECK(nearlyEqual(f.sys->settings().searchRadiusKm, 8.0));
+    }
+    Flow g(false);
+    CHECK(g.sys->settings().minFarePercent == 90 && g.sys->settings().perKmFare[(int)RideType::MINI] == 50);
+    double km = 0;
+    CHECK(g.sys->estimateFare(0, 5, RideType::MINI, km, NULL) == 120 + 50 * 13);
+    writeRawFile("build/rs_settings.json", "{\"minFarePercent\": 5}");
+    Flow h(false);
+    CHECK(h.sys->settings().minFarePercent == MIN_FARE_PERCENT);
+}
+
+void testResetDemoData() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int driverId = 0;
+    acceptedRide(f, rider, 2, driverId);
+    f.sys->setBlocked(0, 2, true, f.trace);
+    int other = f.addRider("Sara");
+    f.sys->requestRide(other, 1, 3, RideType::MINI, 300, f.trace);
+    CHECK(f.sys->rideCount() == 2);
+    CHECK(f.sys->resetRides(f.trace).id == 2);
+    CHECK(f.sys->rideCount() == 0 && f.sys->activeRides().isEmpty() && f.sys->searchingQueue().isEmpty());
+    CHECK(f.sys->events().isEmpty());
+    CHECK(f.driver(driverId)->status == DriverStatus::AVAILABLE && f.driver(driverId)->rideId == -1);
+    CHECK(f.driver(driverId)->history.isEmpty() && f.sys->accounts().findRider(rider)->activeRideId == -1);
+    CHECK(f.sys->accounts().riderCount() == 2 && f.sys->accounts().driverCount() == 1);
+    CHECK(!f.sys->map().graph().isUsable(f.sys->map().graph().findRoad(0, 2)));
+    CHECK(f.sys->requestRide(rider, 0, 1, RideType::MINI, 300, f.trace).id == 1001);
 }
 
 void testCorruptedRidesFile() {
@@ -1691,6 +1741,8 @@ int main() {
     runTest("roads_survive_restart", testRoadsSurviveRestart);
     runTest("nearby_driver_search", testNearbyDriverSearch);
     runTest("demo_tools_run_by_themselves", testDemoToolsRunByThemselves);
+    runTest("settings_saved_and_validated", testSettingsSavedAndValidated);
+    runTest("reset_demo_data", testResetDemoData);
     runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);
 

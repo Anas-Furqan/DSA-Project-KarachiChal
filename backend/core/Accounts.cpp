@@ -54,6 +54,38 @@ void Accounts::clear() {
     ratings.clear();
 }
 
+// used by "Reset demo data": accounts stay, everything learned from rides is cleared
+void Accounts::resetRideStats() {
+    for (int i = 0; i < numDrivers; i++) {
+        Driver* d = drivers[i];
+        d->ratingSum = 0;
+        d->ratingCount = 0;
+        d->rating = 0;
+        d->earnings = 0;
+        d->trips = 0;
+        d->cancelCount = 0;
+        d->rideId = -1;
+        d->motion.clear();
+        d->reachedTarget = false;
+        if (d->status == DriverStatus::TO_PICKUP || d->status == DriverStatus::AT_PICKUP || d->status == DriverStatus::ON_TRIP) {
+            d->status = DriverStatus::AVAILABLE;
+        }
+        d->history.clear();
+        d->notifications.clear();
+    }
+    for (int i = 0; i < numRiders; i++) {
+        Rider* r = riders[i];
+        r->activeRideId = -1;
+        r->ratingSum = 0;
+        r->ratingCount = 0;
+        r->cancelCount = 0;
+        r->history.clear();
+    }
+    ratings.clear();
+    saveDrivers();
+    saveRiders();
+}
+
 void Accounts::setDataFolder(string folder) {
     dataFolder = folder;
 }
@@ -344,7 +376,7 @@ void Accounts::saveRiders() {
         row["createdAt"] = r->createdAt;
         list.push_back(row);
     }
-    Storage::writeArray(dataFolder + "users.json", list);
+    Storage::writeJson(dataFolder + "users.json", list);
 }
 
 // active statuses are not saved: after a restart every approved driver starts OFFLINE
@@ -372,7 +404,7 @@ void Accounts::saveDrivers() {
         row["createdAt"] = d->createdAt;
         list.push_back(row);
     }
-    Storage::writeArray(dataFolder + "drivers.json", list);
+    Storage::writeJson(dataFolder + "drivers.json", list);
 }
 
 void Accounts::load(string& log) {

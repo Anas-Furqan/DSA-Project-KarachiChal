@@ -43,6 +43,7 @@ public:
     bool setDemoSpeed(int speed);
     const Settings& settings() const;
     OpResult setSettings(const Settings& s);
+    OpResult resetRides(DSTrace& trace);
     int findNearbyDrivers(int pickup, RideType type, bool anyType, double dist[], int ids[], double kms[], int maxCount,
                           DSTrace* trace);
     int estimateFare(int pickup, int drop, RideType type, double& km, DSTrace* trace);
@@ -153,5 +154,7 @@ private:
     bool tripUsesRoad(const Ride& r, int roadId) const;
     void loadRoads(string& log);
     void saveRoads();
+    void loadSettings(string& log);
+    void saveSettings();
     string freeDemoPhone();
 };

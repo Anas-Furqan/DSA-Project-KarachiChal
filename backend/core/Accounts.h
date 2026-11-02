@@ -27,6 +27,7 @@ public:
     void saveRiders();
     void saveDrivers();
     void clear();
+    void resetRideStats();
 
     OpResult registerRider(string name, string phone, string password, bool isDemo);
     OpResult registerDriver(string name, string phone, string password, string typeText, string plate, int homeArea,

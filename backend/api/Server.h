@@ -87,6 +87,9 @@ private:
     void postDemoDrivers(const httplib::Request& req, httplib::Response& res);
     void postDemoRides(const httplib::Request& req, httplib::Response& res);
     void postDemoSpeed(const httplib::Request& req, httplib::Response& res);
+    void getSettings(const httplib::Request& req, httplib::Response& res);
+    void postSettings(const httplib::Request& req, httplib::Response& res);
+    void postResetRides(const httplib::Request& req, httplib::Response& res);
 
     void getMap(const httplib::Request& req, httplib::Response& res);
     void getSearch(const httplib::Request& req, httplib::Response& res);

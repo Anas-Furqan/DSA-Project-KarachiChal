@@ -177,7 +177,7 @@ void RideSystem::saveRoads() {
         row["blocked"] = r.blocked;
         list.push_back(row);
     }
-    Storage::writeArray(dataFolder + "roads.json", list);
+    Storage::writeJson(dataFolder + "roads.json", list);
 }
 
 void RideSystem::loadRoads(string& log) {

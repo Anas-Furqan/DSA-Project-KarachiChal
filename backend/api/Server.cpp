@@ -173,6 +173,9 @@ void ApiServer::registerRoutes() {
     addRoute("POST", "/api/admin/demo/drivers", &ApiServer::postDemoDrivers);
     addRoute("POST", "/api/admin/demo/rides", &ApiServer::postDemoRides);
     addRoute("POST", "/api/admin/demo/speed", &ApiServer::postDemoSpeed);
+    addRoute("GET", "/api/admin/settings", &ApiServer::getSettings);
+    addRoute("POST", "/api/admin/settings", &ApiServer::postSettings);
+    addRoute("POST", "/api/admin/reset-rides", &ApiServer::postResetRides);
 
     // live updates (server-sent events); EventSource cannot send headers, so the token is in the URL
     http->Get("/api/events", [this](const Request& req, Response& res) {
