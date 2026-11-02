@@ -55,6 +55,26 @@ void ApiServer::stop() {
     if (http != NULL) http->stop();
 }
 
+// waits up to 15 s for the change version to move; sends a ping if nothing happened
+bool ApiServer::waitForChange(long long& lastSeen, string& message) {
+    for (int step = 0; step < 75; step++) {
+        long long current = 0;
+        {
+            lock_guard<mutex> lock(sysMutex);
+            if (!running) return false;
+            current = sys.changeVersion();
+        }
+        if (current != lastSeen) {
+            lastSeen = current;
+            message = "event: change\ndata: " + to_string(current) + "\n\n";
+            return true;
+        }
+        this_thread::sleep_for(chrono::milliseconds(200));
+    }
+    message = ": ping\n\n";
+    return true;
+}
+
 // every handler runs while holding the lock, so two requests can never change a ride at the same time
 void ApiServer::addRoute(string method, string path, RouteHandler handler) {
     if (method == "GET") {
@@ -153,6 +173,28 @@ void ApiServer::registerRoutes() {
     addRoute("POST", "/api/admin/demo/drivers", &ApiServer::postDemoDrivers);
     addRoute("POST", "/api/admin/demo/rides", &ApiServer::postDemoRides);
     addRoute("POST", "/api/admin/demo/speed", &ApiServer::postDemoSpeed);
+
+    // live updates (server-sent events); EventSource cannot send headers, so the token is in the URL
+    http->Get("/api/events", [this](const Request& req, Response& res) {
+        Role role = Role::NONE;
+        int userId = 0;
+        SessionCheck check = SessionCheck::MISSING;
+        {
+            lock_guard<mutex> lock(sysMutex);
+            check = sys.accounts().checkSession(paramOrEmpty(req, "token"), role, userId);
+        }
+        if (check != SessionCheck::OK) {
+            sendError(res, 401, "NOT_LOGGED_IN", "Please log in first");
+            return;
+        }
+        long long lastSeen = -1;
+        res.set_header("Cache-Control", "no-cache");
+        res.set_chunked_content_provider("text/event-stream", [this, lastSeen](size_t, httplib::DataSink& sink) mutable {
+            string message;
+            if (!waitForChange(lastSeen, message)) return false;
+            return sink.write(message.c_str(), message.size());
+        });
+    });
 
     addRoute("GET", "/api/map", &ApiServer::getMap);
     addRoute("GET", "/api/search", &ApiServer::getSearch);

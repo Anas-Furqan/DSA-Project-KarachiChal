@@ -38,6 +38,7 @@ private:
     httplib::Server* http;
 
     bool isRunning();
+    bool waitForChange(long long& lastSeen, string& message);
     void clockLoop();
     void registerRoutes();
     void addRoute(string method, string path, RouteHandler handler);

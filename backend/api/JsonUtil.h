@@ -1,4 +1,6 @@
 #pragma once
+// every open page keeps one live-update connection, so allow many worker threads
+#define CPPHTTPLIB_THREAD_POOL_COUNT 64
 #include "httplib.h"
 #include "json.hpp"
 
