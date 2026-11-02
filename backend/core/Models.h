@@ -9,6 +9,13 @@ using namespace std;
 
 const int RIDE_TYPE_COUNT = 3;
 const double CAR_SPEED_KMH = 30.0;
+const int MAX_NEARBY = 10;
+const int MIN_FARE_PERCENT = 80;
+const double SEARCH_RADIUS_KM = 5.0;
+const int REQUEST_TIMEOUT_SECONDS = 120;
+const int BID_TIMEOUT_SECONDS = 30;
+const double MAX_FARE_MULTIPLIER = 2.0;
+const int DEFAULT_DEMO_SPEED = 10;
 
 enum class RideType { BIKE, MINI, AC };
 enum class DriverStatus { PENDING, REJECTED, OFFLINE, AVAILABLE, OFFERED, TO_PICKUP, AT_PICKUP, ON_TRIP };
@@ -24,7 +31,22 @@ string rideStatusName(RideStatus s);
 bool parseRideStatus(string text, RideStatus& out);
 string eventTypeName(EventType e);
 string roleName(Role r);
-int computeFare(RideType t, double km, double surge);
+// values the admin can change in Settings; they start at the constants above
+struct Settings {
+    int minFarePercent;
+    double searchRadiusKm;
+    int requestTimeoutSeconds;
+    int bidTimeoutSeconds;
+    double maxFareMultiplier;
+    int baseFare[RIDE_TYPE_COUNT];
+    int perKmFare[RIDE_TYPE_COUNT];
+    int demoSpeed;
+};
+
+Settings defaultSettings();
+int computeFare(const Settings& s, RideType t, double km, double surge);
+int minimumFare(const Settings& s, int estimatedFare);
+int maximumFare(const Settings& s, int estimatedFare);
 
 struct OpResult {
     bool ok;

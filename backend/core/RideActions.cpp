@@ -35,7 +35,7 @@ OpResult RideSystem::book(int riderId, int pickup, int drop, RideType type, DSTr
     r->status = RideStatus::WAITING;
     r->distanceKm = trip.distance;
     r->surge = surgeEngine.multiplierAt(pickup);
-    r->fare = computeFare(type, trip.distance, r->surge);
+    r->fare = computeFare(config, type, trip.distance, r->surge);
     r->createdAt = epochSeconds();
     r->finishedAt = 0;
     r->requestTime = clock;

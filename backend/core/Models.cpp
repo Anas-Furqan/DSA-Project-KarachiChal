@@ -74,17 +74,33 @@ string roleName(Role r) {
     return "none";
 }
 
-int computeFare(RideType t, double km, double surge) {
-    double base = 180;
-    double perKm = 55;
-    if (t == RideType::BIKE) {
-        base = 60;
-        perKm = 25;
-    } else if (t == RideType::MINI) {
-        base = 120;
-        perKm = 40;
-    }
-    return (int)round((base + perKm * km) * surge);
+Settings defaultSettings() {
+    Settings s;
+    s.minFarePercent = MIN_FARE_PERCENT;
+    s.searchRadiusKm = SEARCH_RADIUS_KM;
+    s.requestTimeoutSeconds = REQUEST_TIMEOUT_SECONDS;
+    s.bidTimeoutSeconds = BID_TIMEOUT_SECONDS;
+    s.maxFareMultiplier = MAX_FARE_MULTIPLIER;
+    s.baseFare[(int)RideType::BIKE] = 60;
+    s.perKmFare[(int)RideType::BIKE] = 25;
+    s.baseFare[(int)RideType::MINI] = 120;
+    s.perKmFare[(int)RideType::MINI] = 40;
+    s.baseFare[(int)RideType::AC] = 180;
+    s.perKmFare[(int)RideType::AC] = 55;
+    s.demoSpeed = DEFAULT_DEMO_SPEED;
+    return s;
+}
+
+int computeFare(const Settings& s, RideType t, double km, double surge) {
+    return (int)round((s.baseFare[(int)t] + s.perKmFare[(int)t] * km) * surge);
+}
+
+int minimumFare(const Settings& s, int estimatedFare) {
+    return (int)ceil(estimatedFare * s.minFarePercent / 100.0);
+}
+
+int maximumFare(const Settings& s, int estimatedFare) {
+    return (int)floor(estimatedFare * s.maxFareMultiplier);
 }
 
 OpResult okResult(int id, string message) {

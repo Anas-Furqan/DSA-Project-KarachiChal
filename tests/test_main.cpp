@@ -820,9 +820,12 @@ void testCityMapRealKarachiFile() {
 // -------------------------------------------------------- Models/Surge
 
 void testModelsFareAndRideType() {
-    CHECK(computeFare(RideType::BIKE, 10, 1.0) == 310);
-    CHECK(computeFare(RideType::MINI, 10, 1.0) == 520);
-    CHECK(computeFare(RideType::AC, 10, 2.0) == 1460);
+    Settings s = defaultSettings();
+    CHECK(computeFare(s, RideType::BIKE, 10, 1.0) == 310);
+    CHECK(computeFare(s, RideType::MINI, 10, 1.0) == 520);
+    CHECK(computeFare(s, RideType::AC, 10, 2.0) == 1460);
+    CHECK(minimumFare(s, 500) == 400 && minimumFare(s, 501) == 401);
+    CHECK(maximumFare(s, 500) == 1000);
     RideType t;
     CHECK(parseRideType("bike", t) && t == RideType::BIKE);
     CHECK(parseRideType("Ac", t) && t == RideType::AC);
@@ -1445,6 +1448,29 @@ void testRoadsSurviveRestart() {
     CHECK(g.sys->undoStack().isEmpty());
 }
 
+// Nearby driver dry run: radius 5 km from A. MINI drivers at C (2 km), B (3 km) and D (8 km),
+// a BIKE at C and an offline MINI at A. Only C and B are close enough, nearest first.
+void testNearbyDriverSearch() {
+    Flow f(true);
+    int atC = f.addDriver("Mini C", "MINI", 2);
+    int atB = f.addDriver("Mini B", "MINI", 1);
+    f.addDriver("Mini D", "MINI", 3);
+    int bike = f.addDriver("Bike C", "BIKE", 2);
+    int offline = f.addDriver("Offline A", "MINI", 0);
+    f.sys->goOffline(offline, f.trace);
+    double dist[MAX_NODES];
+    int ids[MAX_NEARBY];
+    double kms[MAX_NEARBY];
+    int found = f.sys->findNearbyDrivers(0, RideType::MINI, false, dist, ids, kms, MAX_NEARBY, &f.trace);
+    CHECK(found == 2);
+    CHECK(ids[0] == atC && nearlyEqual(kms[0], 2) && ids[1] == atB && nearlyEqual(kms[1], 3));
+    CHECK(f.sys->findNearbyDrivers(0, RideType::MINI, false, dist, ids, kms, 1, NULL) == 1 && ids[0] == atC);
+    CHECK(f.sys->findNearbyDrivers(0, RideType::AC, false, dist, ids, kms, MAX_NEARBY, NULL) == 0);
+    found = f.sys->findNearbyDrivers(0, RideType::MINI, true, dist, ids, kms, MAX_NEARBY, NULL);
+    CHECK(found == 3 && (ids[0] == bike || ids[1] == bike));
+    CHECK(nearlyEqual(dist[5], 13));
+}
+
 void testDemoToolsRunByThemselves() {
     Flow f(true);
     CHECK(f.sys->addDemoDrivers(0, f.trace).code == "INVALID_COUNT");
@@ -1559,6 +1585,7 @@ int main() {
     runTest("road_block_cancels_unreachable_trip", testRoadBlockCancelsUnreachableTrip);
     runTest("road_validation", testRoadValidation);
     runTest("roads_survive_restart", testRoadsSurviveRestart);
+    runTest("nearby_driver_search", testNearbyDriverSearch);
     runTest("demo_tools_run_by_themselves", testDemoToolsRunByThemselves);
     runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);

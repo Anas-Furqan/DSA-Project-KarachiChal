@@ -39,6 +39,9 @@ public:
     double now() const;
     int getDemoSpeed() const;
     bool setDemoSpeed(int speed);
+    const Settings& settings() const;
+    int findNearbyDrivers(int pickup, RideType type, bool anyType, double dist[], int ids[], double kms[], int maxCount,
+                          DSTrace* trace);
 
     OpResult book(int riderId, int pickup, int drop, RideType type, DSTrace& trace);
     OpResult cancelRide(int riderId, DSTrace& trace);
@@ -85,7 +88,7 @@ private:
     string dataFolder;
     double clock;
     long long nextSeq;
-    int demoSpeed;
+    Settings config;
     mt19937 rng;
 
     Ride** rides;

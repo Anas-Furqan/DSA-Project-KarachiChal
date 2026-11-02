@@ -9,7 +9,7 @@ RideSystem::RideSystem() {
     dataFolder = "data/";
     clock = 0;
     nextSeq = 0;
-    demoSpeed = 10;
+    config = defaultSettings();
     rideCapacity = 64;
     rides = new Ride*[rideCapacity];
     numRides = 0;
@@ -120,7 +120,7 @@ void RideSystem::schedule(EventType type, Ride& r, double time, DSTrace& trace) 
 
 // the admin demo speed makes cars drive faster than real life
 double RideSystem::legSeconds(int roadId) const {
-    return cityMap.graph().effectiveWeight(roadId) / CAR_SPEED_KMH * 3600.0 / demoSpeed;
+    return cityMap.graph().effectiveWeight(roadId) / CAR_SPEED_KMH * 3600.0 / config.demoSpeed;
 }
 
 void RideSystem::startMotion(Driver& d, const PathResult& path) {
@@ -317,12 +317,44 @@ double RideSystem::now() const {
 }
 
 int RideSystem::getDemoSpeed() const {
-    return demoSpeed;
+    return config.demoSpeed;
+}
+
+const Settings& RideSystem::settings() const {
+    return config;
+}
+
+// one Dijkstra from the pickup, then free drivers within the radius go into a
+// min-heap by distance and the nearest maxCount are popped
+int RideSystem::findNearbyDrivers(int pickup, RideType type, bool anyType, double dist[], int ids[], double kms[],
+                                  int maxCount, DSTrace* trace) {
+    Dijkstra::allDistances(cityMap.graph(), pickup, dist, trace);
+    MinHeap nearest;
+    for (int i = 0; i < users.driverCount(); i++) {
+        Driver* d = users.driverAt(i);
+        if (d->status != DriverStatus::AVAILABLE || (!anyType && d->type != type)) continue;
+        double km = dist[d->areaId];
+        if (km < 0 || km > config.searchRadiusKm) continue;
+        nearest.push(makeHeapItem(km, d->id, d->id));
+    }
+    int found = 0;
+    HeapItem item;
+    while (found < maxCount && nearest.popMin(item)) {
+        ids[found] = item.value;
+        kms[found] = item.key;
+        found++;
+    }
+    if (trace) {
+        trace->add("MinHeap", "nearbyDrivers", "O(D log D)",
+                   to_string(nearest.size() + found) + " free drivers within " + DSTrace::num(config.searchRadiusKm, 0) +
+                       " km of " + cityMap.areaName(pickup) + ", nearest " + to_string(found) + " picked");
+    }
+    return found;
 }
 
 bool RideSystem::setDemoSpeed(int speed) {
     if (speed < 1 || speed > 60) return false;
-    demoSpeed = speed;
+    config.demoSpeed = speed;
     return true;
 }
 

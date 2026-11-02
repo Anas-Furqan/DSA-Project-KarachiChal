@@ -9,6 +9,7 @@ HeapItem makeHeapItem(double key, long long order, int value) {
     item.value = value;
     item.type = 0;
     item.version = 0;
+    item.extra = 0;
     return item;
 }
 

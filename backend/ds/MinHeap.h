@@ -2,14 +2,15 @@
 
 using namespace std;
 
-// Dijkstra uses key = distance, value = node.
-// The event scheduler uses key = time, value = ride id, type = event type.
+// Dijkstra: key = distance, value = node. Events: key = time, value = ride id, type = event type,
+// extra = driver id. Bids: key = price, order = ETA, value = driver id.
 struct HeapItem {
     double key;
     long long order;
     int value;
     int type;
     int version;
+    int extra;
 };
 
 HeapItem makeHeapItem(double key, long long order, int value);

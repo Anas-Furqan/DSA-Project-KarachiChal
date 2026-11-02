@@ -28,7 +28,7 @@ void ApiServer::getRiderQuote(const Request& req, Response& res) {
     double surge = sys.surge().multiplierAt(from);
     trace.add("BFS+HashTable", "surge", "O(1)", cityMap.areaName(from) + " surge x" + DSTrace::num(surge, 2));
     json fares;
-    for (int t = 0; t < RIDE_TYPE_COUNT; t++) fares[rideTypeName((RideType)t)] = computeFare((RideType)t, p.distance, surge);
+    for (int t = 0; t < RIDE_TYPE_COUNT; t++) fares[rideTypeName((RideType)t)] = computeFare(sys.settings(), (RideType)t, p.distance, surge);
     json data;
     data["nodes"] = pathJson(p);
     data["names"] = pathNamesJson(cityMap, p);
