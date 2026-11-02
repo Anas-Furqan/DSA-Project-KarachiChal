@@ -13,6 +13,7 @@ json driverPublicJson(const Driver& d) {
     j["name"] = d.name;
     j["type"] = rideTypeName(d.type);
     j["plate"] = d.plate;
+    j["phone"] = d.phone;
     j["rating"] = d.rating / 100.0;
     j["ratingCount"] = d.ratingCount;
     return j;
@@ -53,6 +54,7 @@ json driverProfileJson(const Driver& d, const RideSystem& sys) {
     j["areaName"] = sys.map().areaName(d.areaId);
     j["trips"] = d.trips;
     j["earnings"] = d.earnings;
+    j["cancelCount"] = d.cancelCount;
     j["isDemo"] = d.isDemo;
     j["createdAt"] = d.createdAt;
     double today = 0;
@@ -72,6 +74,9 @@ json riderJson(const Rider& r) {
     j["phone"] = r.phone;
     j["activeRideId"] = r.activeRideId;
     j["rides"] = r.history.size();
+    j["rating"] = r.ratingCount > 0 ? r.ratingSum / r.ratingCount : 0;
+    j["ratingCount"] = r.ratingCount;
+    j["cancelCount"] = r.cancelCount;
     return j;
 }
 
@@ -93,21 +98,39 @@ json rideJson(const Ride& r, const RideSystem& sys) {
     j["waitSeconds"] = r.waitSeconds;
     j["rating"] = r.rating;
     j["cancelReason"] = r.cancelReason;
-    j["offersMade"] = r.offersMade;
-    j["inQueue"] = r.inQueue;
-    j["searching"] = r.offerDriverId != -1;
-    j["offerSecondsLeft"] = r.offerDriverId != -1 ? r.offerExpires - sys.now() : 0;
+    j["estimatedFare"] = r.estimatedFare;
+    j["offerFare"] = r.offerFare;
+    j["minFare"] = minimumFare(sys.settings(), r.estimatedFare);
+    j["maxFare"] = maximumFare(sys.settings(), r.estimatedFare);
+    j["secondsLeft"] = r.status == RideStatus::SEARCHING ? r.expiresAt - sys.now() : 0;
+    j["nearbyCount"] = r.nearbyCount;
+    j["cancelledBy"] = roleName(r.cancelledBy);
+    j["riderRating"] = r.riderRating;
     json trip = json::array();
     for (int i = 0; i < r.tripCount; i++) trip.push_back(r.tripNodes[i]);
     j["tripNodes"] = trip;
     Rider* rider = sys.accounts().findRider(r.riderId);
     j["riderName"] = rider != NULL ? rider->name : "?";
+    j["riderStars"] = rider != NULL && rider->ratingCount > 0 ? rider->ratingSum / rider->ratingCount : 0;
+    j["riderPhone"] = rider != NULL ? rider->phone : "";
     Driver* d = sys.accounts().findDriver(r.driverId);
     if (d != NULL) {
         j["driver"] = driverPublicJson(*d);
     } else {
         j["driver"] = nullptr;
     }
+    return j;
+}
+
+json bidJson(const Bid& b, const RideSystem& sys) {
+    json j;
+    j["driverId"] = b.driverId;
+    j["price"] = b.price;
+    j["pickupKm"] = b.pickupKm;
+    j["etaMinutes"] = b.etaMinutes;
+    j["secondsLeft"] = b.expiresAt - sys.now();
+    Driver* d = sys.accounts().findDriver(b.driverId);
+    if (d != NULL) j["driver"] = driverPublicJson(*d);
     return j;
 }
 

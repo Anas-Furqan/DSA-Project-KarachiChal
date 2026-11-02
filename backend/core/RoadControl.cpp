@@ -80,12 +80,12 @@ void RideSystem::onRoadChanged(int roadId, DSTrace& trace) {
     }
     for (int j = 0; j < count; j++) {
         Ride* r = findRide(ids[j]);
-        if (r == NULL || r->status == RideStatus::COMPLETED || r->status == RideStatus::CANCELLED) continue;
+        if (r == NULL || isFinished(r->status)) continue;
         // planned trip of rides that have not started yet
-        if (r->status != RideStatus::IN_PROGRESS && tripUsesRoad(*r, roadId)) {
+        if (r->status != RideStatus::ON_TRIP && tripUsesRoad(*r, roadId)) {
             PathResult trip = Dijkstra::shortestPath(cityMap.graph(), r->pickup, r->drop, &trace);
             if (!trip.found) {
-                cancelWithReason(*r, "Destination unreachable due to road block", trace);
+                cancelWithReason(*r, "Destination unreachable due to road block", Role::NONE, trace);
                 continue;
             }
             setTrip(*r, trip);
@@ -106,23 +106,26 @@ void RideSystem::reroute(Ride& r, Driver& d, DSTrace& trace) {
     int i = d.motion.legAt(clock);
     int startNode = d.motion.nodes[i + 1];
     double startTime = d.motion.legEnd[i];
-    bool toPickup = r.status == RideStatus::ASSIGNED;
+    bool toPickup = r.status == RideStatus::DRIVER_ARRIVING;
     int target = toPickup ? r.pickup : r.drop;
 
     if (!BFS::isReachable(cityMap.graph(), startNode, target, &trace)) {
         if (!toPickup) {
-            cancelWithReason(r, "Destination unreachable due to road block", trace);
+            cancelWithReason(r, "Destination unreachable due to road block", Role::NONE, trace);
             return;
         }
-        // this driver is cut off from the pickup: free him and look for another driver
-        users.notify(d, "Ride #" + to_string(r.id) + " was given to another driver, the road to the pickup is blocked");
+        // this driver is cut off from the pickup: free him and search again for the rider
+        users.notify(d, "Ride #" + to_string(r.id) + " was cancelled for you, the road to the pickup is blocked");
         releaseDriver(d, trace);
-        r.status = RideStatus::WAITING;
+        r.status = RideStatus::SEARCHING;
         r.driverId = -1;
-        r.eventVersion++;
-        r.declined.pushFront(d.id);
-        pendingPerArea.addTo(r.pickup, 1);
-        startOffers(r, trace);
+        r.fare = r.offerFare;
+        r.skipped.pushFront(d.id);
+        r.nearbyCount = 0;
+        r.bidCount = 0;
+        r.demoPickScheduled = false;
+        r.expiresAt = clock + config.requestTimeoutSeconds;
+        startSearch(r, trace);
         return;
     }
 
@@ -146,12 +149,12 @@ void RideSystem::reroute(Ride& r, Driver& d, DSTrace& trace) {
     d.motion = m;
     r.eventVersion++;
     if (toPickup) {
-        schedule(EventType::REACHED_PICKUP, r, t, trace);
+        schedule(EventType::REACHED_PICKUP, r, t, 0, r.eventVersion, trace);
     } else {
         // the trip shown to the rider is the part already driven plus the new route
         for (int k = 0; k <= m.legCount; k++) r.tripNodes[k] = m.nodes[k];
         r.tripCount = m.legCount + 1;
-        schedule(EventType::REACHED_DROP, r, t, trace);
+        schedule(EventType::REACHED_DROP, r, t, 0, r.eventVersion, trace);
     }
     trace.add("Dijkstra", "reroute", "O((V+E) log V)",
               "Ride #" + to_string(r.id) + " re-routed from " + cityMap.areaName(startNode) + ", arrives in " +

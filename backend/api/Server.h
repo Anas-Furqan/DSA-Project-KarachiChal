@@ -52,17 +52,22 @@ private:
     void getMe(const httplib::Request& req, httplib::Response& res);
 
     void getRiderQuote(const httplib::Request& req, httplib::Response& res);
-    void postRiderBook(const httplib::Request& req, httplib::Response& res);
+    void postRiderRequest(const httplib::Request& req, httplib::Response& res);
+    void postRiderRaise(const httplib::Request& req, httplib::Response& res);
+    void postRiderAcceptBid(const httplib::Request& req, httplib::Response& res);
     void postRiderCancel(const httplib::Request& req, httplib::Response& res);
     void getRiderCurrent(const httplib::Request& req, httplib::Response& res);
     void postRiderRate(const httplib::Request& req, httplib::Response& res);
     void getRiderHistory(const httplib::Request& req, httplib::Response& res);
+    void getRiderNearby(const httplib::Request& req, httplib::Response& res);
 
     void postDriverOnline(const httplib::Request& req, httplib::Response& res);
     void postDriverOffline(const httplib::Request& req, httplib::Response& res);
     void getDriverCurrent(const httplib::Request& req, httplib::Response& res);
-    void postDriverAccept(const httplib::Request& req, httplib::Response& res);
-    void postDriverReject(const httplib::Request& req, httplib::Response& res);
+    void postDriverBid(const httplib::Request& req, httplib::Response& res);
+    void postDriverSkip(const httplib::Request& req, httplib::Response& res);
+    void postDriverCancel(const httplib::Request& req, httplib::Response& res);
+    void postDriverRateRider(const httplib::Request& req, httplib::Response& res);
     void postDriverArrived(const httplib::Request& req, httplib::Response& res);
     void postDriverStart(const httplib::Request& req, httplib::Response& res);
     void postDriverComplete(const httplib::Request& req, httplib::Response& res);

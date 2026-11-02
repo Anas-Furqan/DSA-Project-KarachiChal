@@ -18,7 +18,7 @@ string RideSystem::freeDemoPhone() {
     }
 }
 
-// demo drivers are approved, online, and accept and drive by themselves
+// demo drivers are approved, online, and bid and drive by themselves
 OpResult RideSystem::addDemoDrivers(int count, DSTrace& trace) {
     if (count < 1 || count > MAX_DEMO_BATCH) return errorResult(400, "INVALID_COUNT", "Count must be between 1 and 20");
     int added = 0;
@@ -48,7 +48,9 @@ OpResult RideSystem::addDemoRides(int count, DSTrace& trace) {
         int drop = (int)(rng() % (unsigned)(cityMap.areaCount() - 1));
         if (drop >= pickup) drop++;
         RideType type = (RideType)(rng() % RIDE_TYPE_COUNT);
-        if (book(reg.id, pickup, drop, type, trace).ok) added++;
+        double km = 0;
+        int estimate = estimateFare(pickup, drop, type, km, NULL);
+        if (estimate > 0 && requestRide(reg.id, pickup, drop, type, estimate, trace).ok) added++;
     }
     return okResult(added, to_string(added) + " demo ride requests created");
 }

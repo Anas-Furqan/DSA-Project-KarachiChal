@@ -18,9 +18,9 @@ const double MAX_FARE_MULTIPLIER = 2.0;
 const int DEFAULT_DEMO_SPEED = 10;
 
 enum class RideType { BIKE, MINI, AC };
-enum class DriverStatus { PENDING, REJECTED, OFFLINE, AVAILABLE, OFFERED, TO_PICKUP, AT_PICKUP, ON_TRIP };
-enum class RideStatus { WAITING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED };
-enum class EventType { OFFER_TIMEOUT, REACHED_PICKUP, REACHED_DROP, DEMO_ACCEPT };
+enum class DriverStatus { PENDING, REJECTED, OFFLINE, AVAILABLE, TO_PICKUP, AT_PICKUP, ON_TRIP };
+enum class RideStatus { SEARCHING, EXPIRED, ACCEPTED, DRIVER_ARRIVING, ARRIVED, ON_TRIP, COMPLETED, CANCELLED };
+enum class EventType { REQUEST_EXPIRE, BID_EXPIRE, REACHED_PICKUP, REACHED_DROP, DEMO_BID, DEMO_PICK };
 enum class Role { NONE, RIDER, DRIVER, ADMIN };
 
 string rideTypeName(RideType t);
@@ -31,6 +31,8 @@ string rideStatusName(RideStatus s);
 bool parseRideStatus(string text, RideStatus& out);
 string eventTypeName(EventType e);
 string roleName(Role r);
+bool parseRole(string text, Role& out);
+bool isFinished(RideStatus s);
 // values the admin can change in Settings; they start at the constants above
 struct Settings {
     int minFarePercent;
@@ -75,6 +77,17 @@ struct Motion {
     void clear();
 };
 
+// one driver's price for one request; he can update it, which bumps the version
+struct Bid {
+    int driverId;
+    int price;
+    double pickupKm;
+    double etaMinutes;
+    double expiresAt;
+    int version;
+    bool active;
+};
+
 struct Ride {
     int id;
     int riderId;
@@ -85,22 +98,31 @@ struct Ride {
     RideStatus status;
     double distanceKm;
     double surge;
+    int estimatedFare;
+    int offerFare;
     int fare;
     long long createdAt;
     long long finishedAt;
     double requestTime;
+    double expiresAt;
     double waitSeconds;
     int tripNodes[MAX_ROUTE];
     int tripCount;
     string cancelReason;
+    Role cancelledBy;
     int rating;
+    int riderRating;
     int eventVersion;
-    int offerDriverId;
-    double offerExpires;
-    int offersMade;
+    int nearby[MAX_NEARBY];
+    double nearbyKm[MAX_NEARBY];
+    int nearbyCount;
+    LinkedList skipped;
+    Bid bids[MAX_NEARBY];
+    int bidCount;
+    MinHeap* bidHeap;
+    double* pickupDist;
     bool inQueue;
-    MinHeap* candidates;
-    LinkedList declined;
+    bool demoPickScheduled;
 };
 
 struct Rider {
@@ -109,6 +131,9 @@ struct Rider {
     string phone;
     string passwordHash;
     int activeRideId;
+    double ratingSum;
+    int ratingCount;
+    int cancelCount;
     bool isDemo;
     long long createdAt;
     LinkedList history;
@@ -130,6 +155,7 @@ struct Driver {
     double earnings;
     int trips;
     int rideId;
+    int cancelCount;
     Motion motion;
     bool reachedTarget;
     bool isDemo;

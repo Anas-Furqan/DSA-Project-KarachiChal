@@ -38,6 +38,7 @@ public:
     OpResult approveDriver(int driverId, DSTrace& trace);
     OpResult rejectDriver(int driverId, DSTrace& trace);
     void addRating(Driver& d, int stars, DSTrace& trace);
+    void addRiderRating(Rider& r, int stars, DSTrace& trace);
     void notify(Driver& d, string text);
 
     Rider* findRider(int id) const;

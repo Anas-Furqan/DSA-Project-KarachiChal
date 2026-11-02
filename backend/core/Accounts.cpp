@@ -161,6 +161,9 @@ OpResult Accounts::registerRider(string name, string phone, string password, boo
     r->phone = phone;
     r->passwordHash = hashPassword(phone, password);
     r->activeRideId = -1;
+    r->ratingSum = 0;
+    r->ratingCount = 0;
+    r->cancelCount = 0;
     r->isDemo = isDemo;
     r->createdAt = epochSeconds();
     addRiderRecord(r);
@@ -201,6 +204,7 @@ OpResult Accounts::registerDriver(string name, string phone, string password, st
     d->earnings = 0;
     d->trips = 0;
     d->rideId = -1;
+    d->cancelCount = 0;
     d->motion.clear();
     d->reachedTarget = false;
     d->isDemo = isDemo;
@@ -296,6 +300,14 @@ void Accounts::addRating(Driver& d, int stars, DSTrace& trace) {
     saveDrivers();
 }
 
+void Accounts::addRiderRating(Rider& r, int stars, DSTrace& trace) {
+    r.ratingSum += stars;
+    r.ratingCount++;
+    trace.add("HashTable", "find", "O(1) avg",
+              r.name + " rated " + to_string(stars) + "★ by the driver, now " + DSTrace::num(r.ratingSum / r.ratingCount, 2));
+    saveRiders();
+}
+
 void Accounts::notify(Driver& d, string text) {
     if (numNotes == noteCapacity) {
         string* biggerTexts = new string[noteCapacity * 2];
@@ -325,6 +337,9 @@ void Accounts::saveRiders() {
         row["name"] = r->name;
         row["phone"] = r->phone;
         row["passwordHash"] = r->passwordHash;
+        row["ratingSum"] = r->ratingSum;
+        row["ratingCount"] = r->ratingCount;
+        row["cancelCount"] = r->cancelCount;
         row["isDemo"] = r->isDemo;
         row["createdAt"] = r->createdAt;
         list.push_back(row);
@@ -352,6 +367,7 @@ void Accounts::saveDrivers() {
         row["ratingCount"] = d->ratingCount;
         row["earnings"] = d->earnings;
         row["trips"] = d->trips;
+        row["cancelCount"] = d->cancelCount;
         row["isDemo"] = d->isDemo;
         row["createdAt"] = d->createdAt;
         list.push_back(row);
@@ -389,6 +405,10 @@ void Accounts::loadRiders(string& log) {
         r->phone = phone;
         r->passwordHash = row["passwordHash"].get<string>();
         r->activeRideId = -1;
+        r->ratingSum = row.contains("ratingSum") && row["ratingSum"].is_number() ? row["ratingSum"].get<double>() : 0;
+        r->ratingCount = row.contains("ratingCount") && row["ratingCount"].is_number_integer() ? row["ratingCount"].get<int>() : 0;
+        if (r->ratingCount < 0) r->ratingCount = 0;
+        r->cancelCount = row.contains("cancelCount") && row["cancelCount"].is_number_integer() ? row["cancelCount"].get<int>() : 0;
         r->isDemo = row.contains("isDemo") && row["isDemo"].is_boolean() && row["isDemo"].get<bool>();
         r->createdAt = row.contains("createdAt") && row["createdAt"].is_number_integer() ? row["createdAt"].get<long long>() : 0;
         addRiderRecord(r);
@@ -441,6 +461,7 @@ void Accounts::loadDrivers(string& log) {
         d->earnings = row.contains("earnings") && row["earnings"].is_number() ? row["earnings"].get<double>() : 0;
         d->trips = row.contains("trips") && row["trips"].is_number_integer() ? row["trips"].get<int>() : 0;
         d->rideId = -1;
+        d->cancelCount = row.contains("cancelCount") && row["cancelCount"].is_number_integer() ? row["cancelCount"].get<int>() : 0;
         d->motion.clear();
         d->reachedTarget = false;
         d->isDemo = row.contains("isDemo") && row["isDemo"].is_boolean() && row["isDemo"].get<bool>();

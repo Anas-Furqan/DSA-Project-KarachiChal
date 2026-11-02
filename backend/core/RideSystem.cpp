@@ -9,6 +9,7 @@ RideSystem::RideSystem() {
     dataFolder = "data/";
     clock = 0;
     nextSeq = 0;
+    version = 0;
     config = defaultSettings();
     rideCapacity = 64;
     rides = new Ride*[rideCapacity];
@@ -25,7 +26,8 @@ RideSystem::~RideSystem() {
 
 void RideSystem::clearRides() {
     for (int i = 0; i < numRides; i++) {
-        delete rides[i]->candidates;
+        delete rides[i]->bidHeap;
+        delete[] rides[i]->pickupDist;
         delete rides[i];
     }
     numRides = 0;
@@ -33,7 +35,7 @@ void RideSystem::clearRides() {
     rideIndex.clear();
     pendingPerArea.clear();
     active.clear();
-    waiting.clear();
+    searching.clear();
 }
 
 bool RideSystem::init(string mapFile, string folder, string& error, string& log) {
@@ -76,49 +78,57 @@ void RideSystem::advance(double realSeconds) {
     }
     clock = target;
     recomputeSurge();
-    if (trace.size() > 0) traceLog.addAll(trace, "clock");
+    if (trace.size() > 0) {
+        traceLog.addAll(trace, "clock");
+        touch();
+    }
 }
 
-// every event carries the ride's version; if the ride changed since, the event is stale
+// each event carries a version; if the ride (or the bid) changed since, the event is stale
 void RideSystem::handleEvent(const HeapItem& e, DSTrace& trace) {
     EventType type = (EventType)e.type;
     Ride* r = findRide(e.value);
-    if (r == NULL || r->eventVersion != e.version) {
+    bool stale = r == NULL;
+    if (!stale && (type == EventType::BID_EXPIRE || type == EventType::DEMO_BID)) {
+        Bid* b = bidOf(*r, e.extra);
+        if (type == EventType::BID_EXPIRE) stale = b == NULL || b->version != e.version || !b->active;
+        if (type == EventType::DEMO_BID) stale = r->status != RideStatus::SEARCHING;
+    } else if (!stale) {
+        stale = r->eventVersion != e.version;
+    }
+    if (stale) {
         trace.add("MinHeap", "popMin", "O(log n)", "Stale " + eventTypeName(type) + " for ride #" + to_string(e.value) + " ignored");
         return;
     }
     trace.add("MinHeap", "popMin", "O(log n)", eventTypeName(type) + " for ride #" + to_string(r->id));
-    if (type == EventType::OFFER_TIMEOUT && r->status == RideStatus::WAITING && r->offerDriverId != -1) {
-        Driver* d = users.findDriver(r->offerDriverId);
-        if (d != NULL) {
-            users.notify(*d, "Offer for ride #" + to_string(r->id) + " expired");
-            d->status = DriverStatus::AVAILABLE;
-            d->rideId = -1;
-            r->declined.pushFront(d->id);
-        }
-        r->offerDriverId = -1;
-        r->eventVersion++;
-        offerNext(*r, trace);
-    } else if (type == EventType::DEMO_ACCEPT && r->offerDriverId != -1) {
-        acceptOffer(r->offerDriverId, trace);
-    } else if (type == EventType::REACHED_PICKUP && r->status == RideStatus::ASSIGNED) {
+    if (type == EventType::REQUEST_EXPIRE && r->status == RideStatus::SEARCHING) {
+        onRequestExpired(*r, trace);
+    } else if (type == EventType::BID_EXPIRE) {
+        Bid* b = bidOf(*r, e.extra);
+        b->active = false;
+        trace.add("MinHeap", "lazyDelete", "O(1)", "Bid from driver #" + to_string(e.extra) + " expired, it is skipped when popped");
+    } else if (type == EventType::DEMO_BID) {
+        onDemoBid(*r, e.extra, trace);
+    } else if (type == EventType::DEMO_PICK && r->status == RideStatus::SEARCHING) {
+        onDemoPick(*r, trace);
+    } else if (type == EventType::REACHED_PICKUP && r->status == RideStatus::DRIVER_ARRIVING) {
         onReachedPickup(*r, trace);
-    } else if (type == EventType::REACHED_DROP && r->status == RideStatus::IN_PROGRESS) {
+    } else if (type == EventType::REACHED_DROP && r->status == RideStatus::ON_TRIP) {
         onReachedDrop(*r, trace);
     }
 }
 
-void RideSystem::schedule(EventType type, Ride& r, double time, DSTrace& trace) {
+void RideSystem::schedule(EventType type, Ride& r, double time, int extra, int version, DSTrace& trace) {
     HeapItem e = makeHeapItem(time, nextSeq, r.id);
     nextSeq++;
     e.type = (int)type;
-    e.version = r.eventVersion;
+    e.version = version;
+    e.extra = extra;
     eventHeap.push(e);
     trace.add("MinHeap", "push", "O(log n)",
               eventTypeName(type) + " for ride #" + to_string(r.id) + " in " + DSTrace::num(time - clock, 0) + " s");
 }
 
-// the admin demo speed makes cars drive faster than real life
 double RideSystem::legSeconds(int roadId) const {
     return cityMap.graph().effectiveWeight(roadId) / CAR_SPEED_KMH * 3600.0 / config.demoSpeed;
 }
@@ -198,6 +208,14 @@ void RideSystem::saveRides() {
         Ride* r = rides[i];
         json trip = json::array();
         for (int k = 0; k < r->tripCount; k++) trip.push_back(r->tripNodes[k]);
+        json bids = json::array();
+        for (int k = 0; k < r->bidCount; k++) {
+            json b;
+            b["driverId"] = r->bids[k].driverId;
+            b["price"] = r->bids[k].price;
+            b["pickupKm"] = r->bids[k].pickupKm;
+            bids.push_back(b);
+        }
         json row;
         row["id"] = r->id;
         row["riderId"] = r->riderId;
@@ -208,16 +226,31 @@ void RideSystem::saveRides() {
         row["status"] = rideStatusName(r->status);
         row["distanceKm"] = r->distanceKm;
         row["surge"] = r->surge;
+        row["estimatedFare"] = r->estimatedFare;
+        row["offerFare"] = r->offerFare;
         row["fare"] = r->fare;
         row["createdAt"] = r->createdAt;
         row["finishedAt"] = r->finishedAt;
         row["waitSeconds"] = r->waitSeconds;
         row["cancelReason"] = r->cancelReason;
+        row["cancelledBy"] = roleName(r->cancelledBy);
         row["rating"] = r->rating;
+        row["riderRating"] = r->riderRating;
         row["tripNodes"] = trip;
+        row["bids"] = bids;
         list.push_back(row);
     }
     Storage::writeArray(dataFolder + "rides.json", list);
+}
+
+int readIntField(const json& row, string key, int fallback) {
+    if (row.contains(key) && row[key].is_number_integer()) return row[key].get<int>();
+    return fallback;
+}
+
+double readDoubleField(const json& row, string key, double fallback) {
+    if (row.contains(key) && row[key].is_number()) return row[key].get<double>();
+    return fallback;
 }
 
 // rides that were still running when the server stopped are cancelled
@@ -259,14 +292,19 @@ void RideSystem::loadRides(string& log) {
         r->drop = row["drop"].get<int>();
         r->type = type;
         r->status = status;
-        r->distanceKm = row.contains("distanceKm") && row["distanceKm"].is_number() ? row["distanceKm"].get<double>() : 0;
-        r->surge = row.contains("surge") && row["surge"].is_number() ? row["surge"].get<double>() : 1.0;
-        r->fare = row.contains("fare") && row["fare"].is_number_integer() ? row["fare"].get<int>() : 0;
+        r->distanceKm = readDoubleField(row, "distanceKm", 0);
+        r->surge = readDoubleField(row, "surge", 1.0);
+        r->fare = readIntField(row, "fare", 0);
+        r->estimatedFare = readIntField(row, "estimatedFare", r->fare);
+        r->offerFare = readIntField(row, "offerFare", r->fare);
         r->createdAt = row.contains("createdAt") && row["createdAt"].is_number_integer() ? row["createdAt"].get<long long>() : 0;
         r->finishedAt = row.contains("finishedAt") && row["finishedAt"].is_number_integer() ? row["finishedAt"].get<long long>() : 0;
-        r->waitSeconds = row.contains("waitSeconds") && row["waitSeconds"].is_number() ? row["waitSeconds"].get<double>() : -1;
+        r->waitSeconds = readDoubleField(row, "waitSeconds", -1);
         r->cancelReason = row.contains("cancelReason") && row["cancelReason"].is_string() ? row["cancelReason"].get<string>() : "";
-        r->rating = row.contains("rating") && row["rating"].is_number_integer() ? row["rating"].get<int>() : 0;
+        r->cancelledBy = Role::NONE;
+        if (row.contains("cancelledBy") && row["cancelledBy"].is_string()) parseRole(row["cancelledBy"].get<string>(), r->cancelledBy);
+        r->rating = readIntField(row, "rating", 0);
+        r->riderRating = readIntField(row, "riderRating", 0);
         r->tripCount = 0;
         if (row.contains("tripNodes") && row["tripNodes"].is_array()) {
             json trip = row["tripNodes"];
@@ -277,16 +315,34 @@ void RideSystem::loadRides(string& log) {
                 }
             }
         }
+        r->bidCount = 0;
+        if (row.contains("bids") && row["bids"].is_array()) {
+            json bids = row["bids"];
+            for (int k = 0; k < (int)bids.size() && r->bidCount < MAX_NEARBY; k++) {
+                if (!bids[k].is_object()) continue;
+                Bid& b = r->bids[r->bidCount];
+                b.driverId = readIntField(bids[k], "driverId", -1);
+                b.price = readIntField(bids[k], "price", 0);
+                b.pickupKm = readDoubleField(bids[k], "pickupKm", 0);
+                b.etaMinutes = b.pickupKm / CAR_SPEED_KMH * 60.0;
+                b.expiresAt = 0;
+                b.version = 0;
+                b.active = false;
+                r->bidCount++;
+            }
+        }
         r->requestTime = 0;
+        r->expiresAt = 0;
         r->eventVersion = 0;
-        r->offerDriverId = -1;
-        r->offerExpires = 0;
-        r->offersMade = 0;
+        r->nearbyCount = 0;
+        r->bidHeap = NULL;
+        r->pickupDist = NULL;
         r->inQueue = false;
-        r->candidates = NULL;
-        if (r->status != RideStatus::COMPLETED && r->status != RideStatus::CANCELLED) {
+        r->demoPickScheduled = false;
+        if (!isFinished(r->status)) {
             r->status = RideStatus::CANCELLED;
             r->cancelReason = "Server restarted";
+            r->cancelledBy = Role::NONE;
             r->finishedAt = epochSeconds();
             changed = true;
         }
@@ -322,6 +378,24 @@ int RideSystem::getDemoSpeed() const {
 
 const Settings& RideSystem::settings() const {
     return config;
+}
+
+OpResult RideSystem::setSettings(const Settings& s) {
+    if (s.minFarePercent < 50 || s.minFarePercent > 100) return errorResult(400, "INVALID_SETTING", "Minimum fare must be 50 to 100 percent");
+    if (s.searchRadiusKm < 1 || s.searchRadiusKm > 50) return errorResult(400, "INVALID_SETTING", "Search radius must be 1 to 50 km");
+    if (s.requestTimeoutSeconds < 30 || s.requestTimeoutSeconds > 600) {
+        return errorResult(400, "INVALID_SETTING", "Request timeout must be 30 to 600 seconds");
+    }
+    if (s.bidTimeoutSeconds < 10 || s.bidTimeoutSeconds > 120) return errorResult(400, "INVALID_SETTING", "Bid timeout must be 10 to 120 seconds");
+    if (s.maxFareMultiplier < 1 || s.maxFareMultiplier > 5) return errorResult(400, "INVALID_SETTING", "Maximum fare must be 1x to 5x the estimate");
+    for (int t = 0; t < RIDE_TYPE_COUNT; t++) {
+        if (s.baseFare[t] < 0 || s.baseFare[t] > 2000 || s.perKmFare[t] < 1 || s.perKmFare[t] > 500) {
+            return errorResult(400, "INVALID_SETTING", "Fare rates must be positive and reasonable");
+        }
+    }
+    if (s.demoSpeed < 1 || s.demoSpeed > 60) return errorResult(400, "INVALID_SETTING", "Demo speed must be 1 to 60");
+    config = s;
+    return okResult(0, "Settings saved");
 }
 
 // one Dijkstra from the pickup, then free drivers within the radius go into a
@@ -382,8 +456,24 @@ const SurgeEngine& RideSystem::surge() const {
     return surgeEngine;
 }
 
-const LinkedQueue& RideSystem::waitingQueue() const {
-    return waiting;
+const LinkedQueue& RideSystem::searchingQueue() const {
+    return searching;
+}
+
+// every change bumps this number; open pages are told to refresh (server-sent events)
+long long RideSystem::changeVersion() const {
+    return version;
+}
+
+void RideSystem::touch() {
+    version++;
+}
+
+int RideSystem::estimateFare(int pickup, int drop, RideType type, double& km, DSTrace* trace) {
+    PathResult trip = Dijkstra::shortestPath(cityMap.graph(), pickup, drop, trace);
+    if (!trip.found) return -1;
+    km = trip.distance;
+    return computeFare(config, type, trip.distance, surgeEngine.multiplierAt(pickup));
 }
 
 const LinkedList& RideSystem::activeRides() const {

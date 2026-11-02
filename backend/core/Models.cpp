@@ -31,12 +31,12 @@ bool parseRideType(string text, RideType& out) {
 }
 
 string driverStatusName(DriverStatus s) {
-    string names[8] = {"PENDING", "REJECTED", "OFFLINE", "AVAILABLE", "OFFERED", "TO_PICKUP", "AT_PICKUP", "ON_TRIP"};
+    string names[7] = {"PENDING", "REJECTED", "OFFLINE", "AVAILABLE", "TO_PICKUP", "AT_PICKUP", "ON_TRIP"};
     return names[(int)s];
 }
 
 bool parseDriverStatus(string text, DriverStatus& out) {
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 7; i++) {
         if (text == driverStatusName((DriverStatus)i)) {
             out = (DriverStatus)i;
             return true;
@@ -46,12 +46,12 @@ bool parseDriverStatus(string text, DriverStatus& out) {
 }
 
 string rideStatusName(RideStatus s) {
-    string names[6] = {"WAITING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"};
+    string names[8] = {"SEARCHING", "EXPIRED", "ACCEPTED", "DRIVER_ARRIVING", "ARRIVED", "ON_TRIP", "COMPLETED", "CANCELLED"};
     return names[(int)s];
 }
 
 bool parseRideStatus(string text, RideStatus& out) {
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 8; i++) {
         if (text == rideStatusName((RideStatus)i)) {
             out = (RideStatus)i;
             return true;
@@ -60,11 +60,13 @@ bool parseRideStatus(string text, RideStatus& out) {
     return false;
 }
 
+bool isFinished(RideStatus s) {
+    return s == RideStatus::COMPLETED || s == RideStatus::CANCELLED || s == RideStatus::EXPIRED;
+}
+
 string eventTypeName(EventType e) {
-    if (e == EventType::OFFER_TIMEOUT) return "OFFER_TIMEOUT";
-    if (e == EventType::REACHED_PICKUP) return "REACHED_PICKUP";
-    if (e == EventType::REACHED_DROP) return "REACHED_DROP";
-    return "DEMO_ACCEPT";
+    string names[6] = {"REQUEST_EXPIRE", "BID_EXPIRE", "REACHED_PICKUP", "REACHED_DROP", "DEMO_BID", "DEMO_PICK"};
+    return names[(int)e];
 }
 
 string roleName(Role r) {
@@ -72,6 +74,16 @@ string roleName(Role r) {
     if (r == Role::DRIVER) return "driver";
     if (r == Role::ADMIN) return "admin";
     return "none";
+}
+
+bool parseRole(string text, Role& out) {
+    for (int i = 0; i < 4; i++) {
+        if (text == roleName((Role)i)) {
+            out = (Role)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 Settings defaultSettings() {

@@ -77,6 +77,7 @@ void ApiServer::reply(Response& res, const json& data, const DSTrace& trace, str
 
 void ApiServer::replyResult(Response& res, const OpResult& r, const DSTrace& trace, string source) {
     sys.log().addAll(trace, source);
+    sys.touch();
     if (!r.ok) {
         sendFailure(res, r);
         return;
@@ -118,17 +119,22 @@ void ApiServer::registerRoutes() {
     addRoute("GET", "/api/auth/me", &ApiServer::getMe);
 
     addRoute("GET", "/api/rider/quote", &ApiServer::getRiderQuote);
-    addRoute("POST", "/api/rider/book", &ApiServer::postRiderBook);
+    addRoute("POST", "/api/rider/request", &ApiServer::postRiderRequest);
+    addRoute("POST", "/api/rider/raise", &ApiServer::postRiderRaise);
+    addRoute("POST", "/api/rider/accept-bid", &ApiServer::postRiderAcceptBid);
     addRoute("POST", "/api/rider/cancel", &ApiServer::postRiderCancel);
     addRoute("GET", "/api/rider/current", &ApiServer::getRiderCurrent);
     addRoute("POST", "/api/rider/rate", &ApiServer::postRiderRate);
     addRoute("GET", "/api/rider/history", &ApiServer::getRiderHistory);
+    addRoute("GET", "/api/rider/nearby", &ApiServer::getRiderNearby);
 
     addRoute("POST", "/api/driver/online", &ApiServer::postDriverOnline);
     addRoute("POST", "/api/driver/offline", &ApiServer::postDriverOffline);
     addRoute("GET", "/api/driver/current", &ApiServer::getDriverCurrent);
-    addRoute("POST", "/api/driver/accept", &ApiServer::postDriverAccept);
-    addRoute("POST", "/api/driver/reject", &ApiServer::postDriverReject);
+    addRoute("POST", "/api/driver/bid", &ApiServer::postDriverBid);
+    addRoute("POST", "/api/driver/skip", &ApiServer::postDriverSkip);
+    addRoute("POST", "/api/driver/cancel", &ApiServer::postDriverCancel);
+    addRoute("POST", "/api/driver/rate-rider", &ApiServer::postDriverRateRider);
     addRoute("POST", "/api/driver/arrived", &ApiServer::postDriverArrived);
     addRoute("POST", "/api/driver/start", &ApiServer::postDriverStart);
     addRoute("POST", "/api/driver/complete", &ApiServer::postDriverComplete);

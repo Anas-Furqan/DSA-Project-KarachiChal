@@ -14,4 +14,5 @@ json driverLiveJson(const Driver& d, const RideSystem& sys);
 json driverProfileJson(const Driver& d, const RideSystem& sys);
 json riderJson(const Rider& r);
 json historyJson(const LinkedList& history, const RideSystem& sys);
+json bidJson(const Bid& b, const RideSystem& sys);
 long long karachiDay(long long epoch);

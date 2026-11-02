@@ -22,7 +22,7 @@ void ApiServer::postDriverOffline(const Request& req, Response& res) {
     replyResult(res, sys.goOffline(driverId, trace), trace, "driver");
 }
 
-// profile, the current offer or trip, and the latest notifications
+// profile, open requests near him (with his own bid), the current trip and notifications
 void ApiServer::getDriverCurrent(const Request& req, Response& res) {
     int driverId = 0;
     if (!authorize(req, res, Role::DRIVER, driverId)) return;
@@ -35,14 +35,27 @@ void ApiServer::getDriverCurrent(const Request& req, Response& res) {
     data["now"] = sys.now();
     data["driver"] = driverProfileJson(*d, sys);
     data["live"] = driverLiveJson(*d, sys);
-    data["offer"] = nullptr;
     data["trip"] = nullptr;
-    Ride* r = sys.findRide(d->rideId);
-    if (r != NULL && d->status == DriverStatus::OFFERED) {
-        data["offer"] = rideJson(*r, sys);
-    } else if (r != NULL) {
-        data["trip"] = rideJson(*r, sys);
+    Ride* trip = sys.findRide(d->rideId);
+    if (trip != NULL && trip->driverId == d->id && !isFinished(trip->status)) {
+        data["trip"] = rideJson(*trip, sys);
+    } else if (d->history.getHead() != NULL) {
+        Ride* last = sys.findRide(d->history.getHead()->value);
+        if (last != NULL && last->status == RideStatus::COMPLETED && last->riderRating == 0) data["toRate"] = rideJson(*last, sys);
     }
+    int ids[MAX_NEARBY * 4];
+    int count = sys.requestsFor(*d, ids, MAX_NEARBY * 4);
+    json requests = json::array();
+    for (int i = 0; i < count; i++) {
+        Ride* r = sys.findRide(ids[i]);
+        if (r == NULL) continue;
+        json item = rideJson(*r, sys);
+        item["pickupKm"] = sys.pickupKmFor(*r, d->id);
+        const Bid* b = sys.findBid(*r, d->id);
+        item["myBid"] = b != NULL && sys.bidIsValid(*r, *b) ? b->price : 0;
+        requests.push_back(item);
+    }
+    data["requests"] = requests;
     json notes = json::array();
     int shown = 0;
     for (ListNode* p = d->notifications.getHead(); p != NULL && shown < 10; p = p->next) {
@@ -58,18 +71,36 @@ void ApiServer::getDriverCurrent(const Request& req, Response& res) {
     sendOk(res, data, trace);
 }
 
-void ApiServer::postDriverAccept(const Request& req, Response& res) {
+void ApiServer::postDriverBid(const Request& req, Response& res) {
     int driverId = 0;
     if (!authorize(req, res, Role::DRIVER, driverId)) return;
+    json body;
+    int rideId = 0;
+    int price = 0;
+    if (!parseBody(req, res, body)) return;
+    if (!readInt(body, "rideId", rideId, res) || !readInt(body, "price", price, res)) return;
     DSTrace trace;
-    replyResult(res, sys.acceptOffer(driverId, trace), trace, "driver");
+    replyResult(res, sys.placeBid(driverId, rideId, price, trace), trace, "driver");
 }
 
-void ApiServer::postDriverReject(const Request& req, Response& res) {
+void ApiServer::postDriverSkip(const Request& req, Response& res) {
     int driverId = 0;
     if (!authorize(req, res, Role::DRIVER, driverId)) return;
+    json body;
+    int rideId = 0;
+    if (!parseBody(req, res, body) || !readInt(body, "rideId", rideId, res)) return;
     DSTrace trace;
-    replyResult(res, sys.rejectOffer(driverId, trace), trace, "driver");
+    replyResult(res, sys.skipRequest(driverId, rideId, trace), trace, "driver");
+}
+
+void ApiServer::postDriverCancel(const Request& req, Response& res) {
+    int driverId = 0;
+    if (!authorize(req, res, Role::DRIVER, driverId)) return;
+    json body;
+    string reason;
+    if (!parseBody(req, res, body) || !readString(body, "reason", reason, res)) return;
+    DSTrace trace;
+    replyResult(res, sys.cancelByDriver(driverId, reason, trace), trace, "driver");
 }
 
 void ApiServer::postDriverArrived(const Request& req, Response& res) {
@@ -91,6 +122,18 @@ void ApiServer::postDriverComplete(const Request& req, Response& res) {
     if (!authorize(req, res, Role::DRIVER, driverId)) return;
     DSTrace trace;
     replyResult(res, sys.completeTrip(driverId, trace), trace, "driver");
+}
+
+void ApiServer::postDriverRateRider(const Request& req, Response& res) {
+    int driverId = 0;
+    if (!authorize(req, res, Role::DRIVER, driverId)) return;
+    json body;
+    int rideId = 0;
+    int stars = 0;
+    if (!parseBody(req, res, body)) return;
+    if (!readInt(body, "rideId", rideId, res) || !readInt(body, "rating", stars, res)) return;
+    DSTrace trace;
+    replyResult(res, sys.rateRider(driverId, rideId, stars, trace), trace, "driver");
 }
 
 void ApiServer::getDriverHistory(const Request& req, Response& res) {

@@ -57,7 +57,7 @@ json ApiServer::heapSnapshot() {
 
 json ApiServer::queueSnapshot() {
     json waiting = json::array();
-    for (QueueNode* q = sys.waitingQueue().getFront(); q != NULL; q = q->next) {
+    for (QueueNode* q = sys.searchingQueue().getFront(); q != NULL; q = q->next) {
         Ride* r = sys.findRide(q->value);
         if (r == NULL) continue;
         json item = rideJson(*r, sys);
@@ -79,23 +79,31 @@ json ApiServer::candidateSnapshot() {
     json list = json::array();
     for (ListNode* p = sys.activeRides().getHead(); p != NULL; p = p->next) {
         Ride* r = sys.findRide(p->value);
-        if (r == NULL || r->candidates == NULL) continue;
+        if (r == NULL || r->bidHeap == NULL) continue;
         json items = json::array();
-        for (int i = 0; i < r->candidates->size(); i++) {
-            HeapItem c = r->candidates->itemAt(i);
+        for (int i = 0; i < r->bidHeap->size(); i++) {
+            HeapItem c = r->bidHeap->itemAt(i);
             Driver* d = sys.accounts().findDriver(c.value);
+            const Bid* b = sys.findBid(*r, c.value);
             json item;
             item["driverId"] = c.value;
             item["name"] = d != NULL ? d->name : "?";
-            item["distanceKm"] = c.key;
-            item["available"] = d != NULL && d->status == DriverStatus::AVAILABLE;
+            item["price"] = c.key;
+            item["valid"] = b != NULL && b->version == c.version && sys.bidIsValid(*r, *b);
             items.push_back(item);
         }
-        Driver* offered = sys.accounts().findDriver(r->offerDriverId);
+        json nearby = json::array();
+        for (int i = 0; i < r->nearbyCount; i++) {
+            Driver* d = sys.accounts().findDriver(r->nearby[i]);
+            json n;
+            n["name"] = d != NULL ? d->name : "?";
+            n["km"] = r->nearbyKm[i];
+            nearby.push_back(n);
+        }
         json entry;
         entry["rideId"] = r->id;
-        entry["offeredTo"] = offered != NULL ? offered->name : "";
-        entry["offersMade"] = r->offersMade;
+        entry["offerFare"] = r->offerFare;
+        entry["nearby"] = nearby;
         entry["items"] = items;
         list.push_back(entry);
     }

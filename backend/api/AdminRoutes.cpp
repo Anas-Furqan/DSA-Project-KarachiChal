@@ -109,7 +109,7 @@ void ApiServer::getAdminRides(const Request& req, Response& res) {
     int adminId = 0;
     if (!authorize(req, res, Role::ADMIN, adminId)) return;
     string statusText = paramOrEmpty(req, "status");
-    RideStatus wanted = RideStatus::WAITING;
+    RideStatus wanted = RideStatus::SEARCHING;
     bool filter = !statusText.empty();
     if (filter && !parseRideStatus(statusText, wanted)) {
         sendError(res, 400, "INVALID_FIELD", "Unknown ride status");
@@ -217,7 +217,7 @@ void ApiServer::getAdminAnalytics(const Request& req, Response& res) {
     data["completed"] = completed;
     data["cancelled"] = cancelled;
     data["active"] = sys.activeRides().size();
-    data["waiting"] = sys.waitingQueue().size();
+    data["searching"] = sys.searchingQueue().size();
     data["avgWaitMin"] = waitCount > 0 ? waitSum / waitCount / 60.0 : 0;
     data["avgFare"] = completed > 0 ? revenue / completed : 0;
     data["revenue"] = revenue;
@@ -277,7 +277,7 @@ void ApiServer::getAdminLive(const Request& req, Response& res) {
     counts["onlineDrivers"] = drivers.size();
     counts["freeDrivers"] = online;
     counts["activeRides"] = sys.activeRides().size();
-    counts["waiting"] = sys.waitingQueue().size();
+    counts["searching"] = sys.searchingQueue().size();
     counts["riders"] = accounts.riderCount();
     counts["drivers"] = accounts.driverCount();
     counts["undo"] = sys.undoStack().size();
