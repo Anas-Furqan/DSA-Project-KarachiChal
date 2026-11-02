@@ -159,19 +159,15 @@ bool RideSystem::bidIsValid(const Ride& r, const Bid& b) const {
 
 // pops a copy of the bid heap, so bids come out cheapest first (then lowest ETA);
 // old versions and bids that are no longer valid are skipped (lazy deletion)
-int RideSystem::sortedBids(const Ride& r, Bid out[], int maxCount) const {
+int RideSystem::sortedBids(const Ride& r, Bid out[], int maxCount, StepLog* log) const {
     if (r.bidHeap == NULL) return 0;
-    MinHeap copy;
-    for (int i = 0; i < r.bidHeap->size(); i++) copy.push(r.bidHeap->itemAt(i));
-    int count = 0;
-    HeapItem item;
-    while (count < maxCount && copy.popMin(item)) {
-        const Bid* b = findBid(r, item.value);
-        if (b == NULL || b->version != item.version || !bidIsValid(r, *b)) continue;
-        out[count] = *b;
-        count++;
+    bool valid[MAX_NEARBY];
+    for (int i = 0; i < r.bidCount; i++) {
+        valid[i] = bidIsValid(r, r.bids[i]);
+        Driver* d = users.findDriver(r.bids[i].driverId);
+        if (log && d != NULL) log->setName(d->id, d->name);
     }
-    return count;
+    return popValidBids(*r.bidHeap, r.bids, valid, r.bidCount, out, maxCount, log);
 }
 
 int RideSystem::requestsFor(const Driver& d, int rideIds[], int maxCount) const {

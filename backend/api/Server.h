@@ -106,6 +106,7 @@ private:
     void getMap(const httplib::Request& req, httplib::Response& res);
     void getSearch(const httplib::Request& req, httplib::Response& res);
     void getLearnDijkstra(const httplib::Request& req, httplib::Response& res);
+    void getLearnHeap(const httplib::Request& req, httplib::Response& res);
     void getSnapshot(const httplib::Request& req, httplib::Response& res);
     void getTraceLog(const httplib::Request& req, httplib::Response& res);
     nlohmann::json heapSnapshot();

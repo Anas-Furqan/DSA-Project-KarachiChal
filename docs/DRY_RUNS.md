@@ -96,7 +96,7 @@ Effective weight = base km × traffic factor, so B-C becomes 1 × 3 = 3.
 ### Distances to every area (used for booking)
 Test: `dijkstra_all_distances`
 
-`allDistances(A)` runs the same loop but never stops early. It settles every reachable area: A 0, B 3, C 2, D 8, E 10, F 13. An area with no roads (G) stays at -1 (unreachable). Booking uses this to build the candidate heap in section 6.
+`allDistances(A)` runs the same loop but never stops early. It settles every reachable area: A 0, B 3, C 2, D 8, E 10, F 13. An area with no roads (G) stays at -1 (unreachable). A ride request uses this to find nearby drivers (section 6).
 
 ## 2. Min-Heap
 
@@ -150,6 +150,8 @@ Items are (key, order) → value: (4, 2) → v0, (-3, 0) → v1, (4, 1) → v2, 
 | pop → v0 | [] |
 
 **Expected output:** v1, v3, v2, v0. This is why two simulation events at the same time always come out in the order they were scheduled.
+
+Learning Mode → **Min-Heap (event scheduler)** → *Use small example* replays heap case 1 and heap case 3 step by step (every push, swap and pop); the array after the last step of each operation is the one in the tables above.
 
 ## 3. Linked Queue (waiting requests)
 
@@ -292,52 +294,140 @@ Ratings 3.50, 4.80, 4.10, 5.00, 4.20, 3.90, 4.50, 4.20 are inserted for drivers 
 
 **Expected output:** 4.50 (#7), 4.20 (#5), 4.20 (#8), 4.10 (#3), in that order. The ties are ordered by driver id. This is O(log n + k) for k results, and it is what the admin "rating from / to" filter uses.
 
-## 6. Candidate heap (offering a ride to drivers)
+## 6. Nearby drivers and bids (Min-Heaps)
 
-When a rider books, one `allDistances` run from the pickup gives the distance to every area. Every **free** driver of the right type is pushed into a new Min-Heap keyed by that distance. The nearest driver is `popMin`. If he rejects or the offer times out, the next one is just another `popMin`, with no new search.
+Learning Mode → **Min-Heap (nearby drivers)** and **Min-Heap (bids)** → *Dry run → Use small example* replay these cases. Every row below is one step on screen, recorded by the real `MinHeap` while `pickNearest` and `popValidBids` run (`backend/core/HeapPicks.cpp`, the same functions the app uses). "Line" is the highlighted pseudo-code line:
 
-### Candidate case 1: nearest first, then the next one
-Test: `offer_nearest_then_next`
+```
+ 1  push(x):  a[n] = x;  i = n;  n = n + 1
+ 2      while i > 0 and a[i] < a[parent(i)]:
+ 3          swap a[i], a[parent(i)];  i = parent(i)
+ 4  popMin():  min = a[0];  a[0] = a[n − 1];  n = n − 1;  i = 0
+ 5      while i has a child:
+ 6          c = the smaller child of i
+ 7          if a[c] < a[i]: swap a[i], a[c];  i = c
+ 8          else: stop
+ 9      return min
+10  if popped entry is stale or no longer valid: skip it (lazy deletion)
+```
 
-Free drivers: MINI at D (8 km from A), MINI at E (10 km), BIKE at B (wrong type, never pushed). The rider books A → F, MINI.
+Tests: `learn_heap_examples` (same step counts and results), `nearby_driver_search`, `bids_sorted_by_price`, `bid_lazy_deletion_and_accept`.
 
-| Step | Operation | Heap after | Offer goes to |
+### Nearby case 1: MINI request at A, radius 9 km, nearest 2 drivers
+
+One `allDistances(A)` on the section 1 graph gives A 0, B 3, C 2, D 8, E 10, F 13. Six drivers, in the order they are stored:
+
+| Driver | Area | km from A | Free? | Type |
+|---|---|---|---|---|
+| Bilal | D | 8 | yes | MINI |
+| Omar | C | 2 | yes | MINI |
+| Sana | B | 3 | **no** | MINI |
+| Usman | A | 0 | yes | **BIKE** |
+| Ali | E | **10** | yes | MINI |
+| Zara | B | 3 | yes | MINI |
+
+Only free MINI drivers within 9 km are pushed (key = km, ties by lower driver id). Then the nearest 2 are popped.
+
+| Step | Line | Heap array after | What happened |
 |---|---|---|---|
-| 1 | push (8, D), push (10, E) | (8,D), (10,E) | – |
-| 2 | popMin → D | (10,E) | Driver D |
-| 3 | D rejects → popMin → E | empty | Driver E |
-| 4 | E accepts | heap deleted | ride ASSIGNED |
+| 1 | 1 | [8 km Bilal] | push 8 km (Bilal): put it at the end, index 0. |
+| 2 | 2 | [8 km Bilal] | 8 km (Bilal) reached the root. |
+| 3 | 1 | [8 km Bilal, 2 km Omar] | push 2 km (Omar): put it at the end, index 1. |
+| 4 | 3 | [2 km Omar, 8 km Bilal] | 2 km (Omar) is smaller than its parent, swap them. |
+| 5 | 2 | [2 km Omar, 8 km Bilal] | 2 km (Omar) reached the root. |
+| 6 | 10 | [2 km Omar, 8 km Bilal] | Sana is not free, not pushed. |
+| 7 | 10 | [2 km Omar, 8 km Bilal] | Usman drives another ride type, not pushed. |
+| 8 | 10 | [2 km Omar, 8 km Bilal] | Ali is 10 km away, outside the 9 km radius, not pushed. |
+| 9 | 1 | [2 km Omar, 8 km Bilal, 3 km Zara] | push 3 km (Zara): put it at the end, index 2. |
+| 10 | 2 | [2 km Omar, 8 km Bilal, 3 km Zara] | 3 km (Zara) is not smaller than its parent 2 km (Omar), it stays. |
+| 11 | 4 | [3 km Zara, 8 km Bilal] | popMin takes 2 km (Omar) from the root and moves the last item 3 km (Zara) to the root. |
+| 12 | 8 | [3 km Zara, 8 km Bilal] | 3 km (Zara) is not bigger than its children, stop. |
+| 13 | 9 | [3 km Zara, 8 km Bilal] | popMin returns 2 km (Omar). |
+| 14 | 4 | [8 km Bilal] | popMin takes 3 km (Zara) from the root and moves the last item 8 km (Bilal) to the root. |
+| 15 | 8 | [8 km Bilal] | 8 km (Bilal) has no children, stop. |
+| 16 | 9 | [8 km Bilal] | popMin returns 3 km (Zara). |
+| 17 | 9 | [8 km Bilal] | Stop after the nearest 2. The rest stay in the heap and get no request. |
 
-**Expected output:** E drives. Fare = 120 + 40 × 13 = **Rs 640**, and 2 offers were made.
+**Expected output:** the request goes to Omar (2 km) and Zara (3 km). Bilal (8 km) stays in the heap. In the app the radius is the admin setting (8 km by default) and up to 10 drivers are picked.
 
-### Candidate case 2: a driver who is no longer free is skipped (lazy deletion)
-Test: `offer_skips_unavailable_driver`
+### Bid case 1: four offers, two at the same price
 
-Free MINI drivers at D (8), E (10) and F (13). While D holds the offer, E goes offline. We do **not** search the heap to delete E, because that would be O(n). E stays inside and is checked when popped, the same idea as stale entries in Dijkstra.
+The rider offers Rs 600. Bids arrive in this order: Bilal Rs 650 (ETA 4 min), Omar Rs 600 (6 min), Sana Rs 600 (3 min), Usman Rs 700 (2 min). Key = price, ties by ETA (`order` = ETA × 100). The rider's list pops a copy of the heap.
 
-| Step | Operation | Heap after | Note |
+| Step | Line | Heap array after | What happened |
 |---|---|---|---|
-| 1 | build | (8,D), (10,E), (13,F) | |
-| 2 | popMin → D, offer | (10,E), (13,F) | |
-| 3 | E goes offline | (10,E), (13,F) | heap not touched |
-| 4 | D rejects → popMin → E | (13,F) | E is OFFLINE → **skipped** |
-| 5 | popMin → F, offer | empty | |
-| 6 | F rejects | empty | ride joins the waiting queue |
+| 1 | 1 | [Rs 650 Bilal] | push Rs 650 (Bilal): put it at the end, index 0. |
+| 2 | 2 | [Rs 650 Bilal] | Rs 650 (Bilal) reached the root. |
+| 3 | 1 | [Rs 650 Bilal, Rs 600 Omar] | push Rs 600 (Omar): put it at the end, index 1. |
+| 4 | 3 | [Rs 600 Omar, Rs 650 Bilal] | Rs 600 (Omar) is smaller than its parent, swap them. |
+| 5 | 2 | [Rs 600 Omar, Rs 650 Bilal] | Rs 600 (Omar) reached the root. |
+| 6 | 1 | [Rs 600 Omar, Rs 650 Bilal, Rs 600 Sana] | push Rs 600 (Sana): put it at the end, index 2. |
+| 7 | 3 | [Rs 600 Sana, Rs 650 Bilal, Rs 600 Omar] | Rs 600 (Sana) is smaller than its parent, swap them. |
+| 8 | 2 | [Rs 600 Sana, Rs 650 Bilal, Rs 600 Omar] | Rs 600 (Sana) reached the root. |
+| 9 | 1 | [Rs 600 Sana, Rs 650 Bilal, Rs 600 Omar, Rs 700 Usman] | push Rs 700 (Usman): put it at the end, index 3. |
+| 10 | 2 | [Rs 600 Sana, Rs 650 Bilal, Rs 600 Omar, Rs 700 Usman] | Rs 700 (Usman) is not smaller than its parent Rs 650 (Bilal), it stays. |
+| 11 | 4 | [Rs 600 Sana, Rs 650 Bilal, Rs 600 Omar, Rs 700 Usman] | Copy the bid heap (same array) and pop from the copy, so the ride's heap is not changed. |
+| 12 | 4 | [Rs 700 Usman, Rs 650 Bilal, Rs 600 Omar] | popMin takes Rs 600 (Sana) from the root and moves the last item Rs 700 (Usman) to the root. |
+| 13 | 7 | [Rs 600 Omar, Rs 650 Bilal, Rs 700 Usman] | Rs 700 (Usman) is bigger than its smaller child Rs 600 (Omar), swap them. |
+| 14 | 8 | [Rs 600 Omar, Rs 650 Bilal, Rs 700 Usman] | Rs 700 (Usman) has no children, stop. |
+| 15 | 9 | [Rs 600 Omar, Rs 650 Bilal, Rs 700 Usman] | popMin returns Rs 600 (Sana). |
+| 16 | 9 | [Rs 600 Omar, Rs 650 Bilal, Rs 700 Usman] | Rs 600 (Sana) is valid: offer #1 in the rider's list. |
+| 17 | 4 | [Rs 700 Usman, Rs 650 Bilal] | popMin takes Rs 600 (Omar) from the root and moves the last item Rs 700 (Usman) to the root. |
+| 18 | 7 | [Rs 650 Bilal, Rs 700 Usman] | Rs 700 (Usman) is bigger than its smaller child Rs 650 (Bilal), swap them. |
+| 19 | 8 | [Rs 650 Bilal, Rs 700 Usman] | Rs 700 (Usman) has no children, stop. |
+| 20 | 9 | [Rs 650 Bilal, Rs 700 Usman] | popMin returns Rs 600 (Omar). |
+| 21 | 9 | [Rs 650 Bilal, Rs 700 Usman] | Rs 600 (Omar) is valid: offer #2 in the rider's list. |
+| 22 | 4 | [Rs 700 Usman] | popMin takes Rs 650 (Bilal) from the root and moves the last item Rs 700 (Usman) to the root. |
+| 23 | 8 | [Rs 700 Usman] | Rs 700 (Usman) has no children, stop. |
+| 24 | 9 | [Rs 700 Usman] | popMin returns Rs 650 (Bilal). |
+| 25 | 9 | [Rs 700 Usman] | Rs 650 (Bilal) is valid: offer #3 in the rider's list. |
+| 26 | 4 | [] | popMin takes Rs 700 (Usman), the heap is now empty. |
+| 27 | 9 | [] | popMin returns Rs 700 (Usman). |
+| 28 | 9 | [] | Rs 700 (Usman) is valid: offer #4 in the rider's list. |
 
-**Expected output:** the trace shows "Skipped Driver E (no longer available)", and the ride ends up in the waiting queue.
+**Expected output:** the rider sees Sana Rs 600, Omar Rs 600, Bilal Rs 650, Usman Rs 700. Sana is above Omar because her ETA is shorter.
 
-### Candidate case 3: offer timeout
-Test: `offer_timeout`
+### Bid case 2: an updated bid and a driver who went offline (lazy deletion)
 
-The offer to D schedules an OFFER_TIMEOUT event 30 s later in the event heap. At 29 s nothing has happened yet. At 31 s the event is popped, D is treated as if he rejected, and E gets the offer. If D presses Accept now he gets `NO_OFFER`.
+Bilal Rs 650, Omar Rs 620 and Sana Rs 640 bid (ETAs 4, 6, 3 min). Then Bilal lowers his offer to Rs 610: a **new** entry (version 2) is pushed and the old Rs 650 entry is left in the heap. Then Omar goes offline. Neither change searches the heap; both are skipped when popped.
 
-### Waiting queue: served when a driver comes online
-Test: `waiting_queue_served_when_driver_online`
+| Step | Line | Heap array after | What happened |
+|---|---|---|---|
+| 1 | 1 | [Rs 650 Bilal] | push Rs 650 (Bilal): put it at the end, index 0. |
+| 2 | 2 | [Rs 650 Bilal] | Rs 650 (Bilal) reached the root. |
+| 3 | 1 | [Rs 650 Bilal, Rs 620 Omar] | push Rs 620 (Omar): put it at the end, index 1. |
+| 4 | 3 | [Rs 620 Omar, Rs 650 Bilal] | Rs 620 (Omar) is smaller than its parent, swap them. |
+| 5 | 2 | [Rs 620 Omar, Rs 650 Bilal] | Rs 620 (Omar) reached the root. |
+| 6 | 1 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | push Rs 640 (Sana): put it at the end, index 2. |
+| 7 | 2 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | Rs 640 (Sana) is not smaller than its parent Rs 620 (Omar), it stays. |
+| 8 | 1 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana, Rs 610 Bilal] | push Rs 610 (Bilal): put it at the end, index 3. |
+| 9 | 3 | [Rs 620 Omar, Rs 610 Bilal, Rs 640 Sana, Rs 650 Bilal] | Rs 610 (Bilal) is smaller than its parent, swap them. |
+| 10 | 3 | [Rs 610 Bilal, Rs 620 Omar, Rs 640 Sana, Rs 650 Bilal] | Rs 610 (Bilal) is smaller than its parent, swap them. |
+| 11 | 2 | [Rs 610 Bilal, Rs 620 Omar, Rs 640 Sana, Rs 650 Bilal] | Rs 610 (Bilal) reached the root. |
+| 12 | 10 | [Rs 610 Bilal, Rs 620 Omar, Rs 640 Sana, Rs 650 Bilal] | Omar goes offline. The heap is not searched (that would be O(n)); his entry stays and is skipped when popped. |
+| 13 | 4 | [Rs 610 Bilal, Rs 620 Omar, Rs 640 Sana, Rs 650 Bilal] | Copy the bid heap (same array) and pop from the copy, so the ride's heap is not changed. |
+| 14 | 4 | [Rs 650 Bilal, Rs 620 Omar, Rs 640 Sana] | popMin takes Rs 610 (Bilal) from the root and moves the last item Rs 650 (Bilal) to the root. |
+| 15 | 7 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | Rs 650 (Bilal) is bigger than its smaller child Rs 620 (Omar), swap them. |
+| 16 | 8 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | Rs 650 (Bilal) has no children, stop. |
+| 17 | 9 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | popMin returns Rs 610 (Bilal). |
+| 18 | 9 | [Rs 620 Omar, Rs 650 Bilal, Rs 640 Sana] | Rs 610 (Bilal) is valid: offer #1 in the rider's list. |
+| 19 | 4 | [Rs 640 Sana, Rs 650 Bilal] | popMin takes Rs 620 (Omar) from the root and moves the last item Rs 640 (Sana) to the root. |
+| 20 | 8 | [Rs 640 Sana, Rs 650 Bilal] | Rs 640 (Sana) is not bigger than its children, stop. |
+| 21 | 9 | [Rs 640 Sana, Rs 650 Bilal] | popMin returns Rs 620 (Omar). |
+| 22 | 10 | [Rs 640 Sana, Rs 650 Bilal] | Rs 620 (Omar) is no longer valid (driver busy or offline, or the bid expired), skipped. |
+| 23 | 4 | [Rs 650 Bilal] | popMin takes Rs 640 (Sana) from the root and moves the last item Rs 650 (Bilal) to the root. |
+| 24 | 8 | [Rs 650 Bilal] | Rs 650 (Bilal) has no children, stop. |
+| 25 | 9 | [Rs 650 Bilal] | popMin returns Rs 640 (Sana). |
+| 26 | 9 | [Rs 650 Bilal] | Rs 640 (Sana) is valid: offer #2 in the rider's list. |
+| 27 | 4 | [] | popMin takes Rs 650 (Bilal), the heap is now empty. |
+| 28 | 9 | [] | popMin returns Rs 650 (Bilal). |
+| 29 | 10 | [] | Rs 650 (Bilal) is an old version of this bid (stale), skipped. |
 
-No drivers are online. Ride 1 (MINI) and ride 2 (AC) are booked, so the waiting queue is [ride 1, ride 2].
+**Expected output:** the rider sees Bilal Rs 610 and Sana Rs 640. Omar's entry is skipped because he is no longer free, and Bilal's old Rs 650 entry is skipped because its version is old.
 
-1. An AC driver goes online. The queue is checked from the front. Ride 1 needs a MINI, so it cannot use him and keeps its place. Ride 2 gets the offer and is removed. Queue: [ride 1].
-2. A MINI driver goes online. Ride 1 is at the front, so it is dequeued and offered to him. Queue: empty.
+### A driver who comes online later
+
+When a driver goes online (or finishes a trip), every open request in the searching queue is checked: same ride type, not already sent to him, and `pickupDist[driver area]` within the radius. The distance table was kept from the first `allDistances` run, so each check is O(1) (test `request_goes_to_nearby_drivers`).
 
 ## 7. Stack (admin undo)
 

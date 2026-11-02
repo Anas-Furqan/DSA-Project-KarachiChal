@@ -1,5 +1,6 @@
 #pragma once
 #include "ds/Graph.h"
+#include "ds/StepLog.h"
 
 using namespace std;
 
@@ -12,3 +13,12 @@ void buildExampleGraph(Graph& g);
 
 // Dijkstra cases 1 to 4: sets up the graph for that case and returns the source and target.
 bool exampleDijkstraCase(int caseNo, Graph& g, int& src, int& dst, string& title);
+
+// Heap cases from DRY_RUNS.md section 2: 1 = push 5, 3, 8, 1, 9, 2 then pop all; 2 = equal and negative keys.
+bool exampleHeapCase(int caseNo, StepLog& log, string& title);
+
+// Bid heap cases from DRY_RUNS.md section 6.
+bool exampleBidCase(int caseNo, StepLog& log, string& title);
+
+// Nearby driver search from DRY_RUNS.md section 6: pickup A on the example graph.
+void exampleNearbyCase(StepLog& log, string& title);

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/HeapPicks.h"
 #include <random>
 #include <string>
 
@@ -45,7 +46,7 @@ public:
     OpResult setSettings(const Settings& s);
     OpResult resetRides(DSTrace& trace);
     int findNearbyDrivers(int pickup, RideType type, bool anyType, double dist[], int ids[], double kms[], int maxCount,
-                          DSTrace* trace);
+                          DSTrace* trace, StepLog* log = NULL);
     int estimateFare(int pickup, int drop, RideType type, double& km, DSTrace* trace);
 
     OpResult requestRide(int riderId, int pickup, int drop, RideType type, int fare, DSTrace& trace);
@@ -70,7 +71,7 @@ public:
     OpResult addDemoDrivers(int count, DSTrace& trace);
     OpResult addDemoRides(int count, DSTrace& trace);
 
-    int sortedBids(const Ride& r, Bid out[], int maxCount) const;
+    int sortedBids(const Ride& r, Bid out[], int maxCount, StepLog* log = NULL) const;
     bool bidIsValid(const Ride& r, const Bid& b) const;
     int requestsFor(const Driver& d, int rideIds[], int maxCount) const;
     const Bid* findBid(const Ride& r, int driverId) const;

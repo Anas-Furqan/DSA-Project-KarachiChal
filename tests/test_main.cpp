@@ -313,6 +313,30 @@ void testLearnDijkstraExamples() {
     CHECK(!exampleDijkstraCase(5, g, src, dst, title));
 }
 
+bool lastStepHas(const StepLog& log, string text) {
+    LearnStep* last = log.getHead();
+    while (last != NULL && last->next != NULL) last = last->next;
+    return last != NULL && last->text.find(text) != string::npos;
+}
+
+// Learning Mode heap examples: same step counts and results as DRY_RUNS.md sections 2 and 6
+void testLearnHeapExamples() {
+    string title;
+    StepLog heap1;
+    CHECK(exampleHeapCase(1, heap1, title) && heap1.size() == 37 && lastStepHas(heap1, "returns 9"));
+    StepLog heap3;
+    CHECK(exampleHeapCase(2, heap3, title) && heap3.size() == 22 && lastStepHas(heap3, "returns 4 (v0)"));
+    StepLog bids1;
+    CHECK(exampleBidCase(1, bids1, title) && bids1.size() == 28 && lastStepHas(bids1, "Usman) is valid: offer #4"));
+    StepLog bids2;
+    CHECK(exampleBidCase(2, bids2, title) && bids2.size() == 29 && lastStepHas(bids2, "(stale), skipped"));
+    StepLog nearby;
+    exampleNearbyCase(nearby, title);
+    CHECK(nearby.size() == 17 && lastStepHas(nearby, "nearest 2"));
+    StepLog none;
+    CHECK(!exampleBidCase(3, none, title) && !exampleHeapCase(3, none, title));
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1805,6 +1829,7 @@ int main() {
     runTest("dijkstra_all_distances", testDijkstraAllDistances);
     runTest("dijkstra_trace_steps", testDijkstraTraceSteps);
     runTest("learn_dijkstra_examples", testLearnDijkstraExamples);
+    runTest("learn_heap_examples", testLearnHeapExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

@@ -220,6 +220,7 @@ function HEAP_CODE() {
     "        if a[c] < a[i]: swap a[i], a[c];  i = c",
     "        else: stop",
     "    return min",
+    "if popped entry is stale or no longer valid: skip it (lazy deletion)",
   ];
 }
 

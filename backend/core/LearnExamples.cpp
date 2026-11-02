@@ -1,5 +1,8 @@
 #include "core/LearnExamples.h"
 
+#include "core/Dijkstra.h"
+#include "core/HeapPicks.h"
+
 using namespace std;
 
 void buildExampleGraph(Graph& g) {
@@ -39,4 +42,101 @@ bool exampleDijkstraCase(int caseNo, Graph& g, int& src, int& dst, string& title
         return false;
     }
     return true;
+}
+
+bool exampleHeapCase(int caseNo, StepLog& log, string& title) {
+    MinHeap heap;
+    heap.setStepLog(&log);
+    HeapItem out;
+    if (caseNo == 1) {
+        title = "Heap case 1: push 5, 3, 8, 1, 9, 2 then pop everything";
+        double keys[6] = {5, 3, 8, 1, 9, 2};
+        for (int i = 0; i < 6; i++) heap.push(makeHeapItem(keys[i], i, i));
+    } else if (caseNo == 2) {
+        title = "Heap case 3: equal and negative keys, ties broken by order";
+        double keys[4] = {4, -3, 4, -3};
+        long long orders[4] = {2, 0, 1, 1};
+        for (int i = 0; i < 4; i++) {
+            log.setName(i, "v" + to_string(i));
+            heap.push(makeHeapItem(keys[i], orders[i], i));
+        }
+    } else {
+        return false;
+    }
+    while (heap.popMin(out)) {
+    }
+    return true;
+}
+
+// Bilal, Omar, Sana and Usman answer a request where the rider offers Rs 600.
+// Case 2: Bilal lowers his bid (his old heap entry becomes stale) and Omar goes offline.
+bool exampleBidCase(int caseNo, StepLog& log, string& title) {
+    string names[4] = {"Bilal", "Omar", "Sana", "Usman"};
+    int prices1[4] = {650, 600, 600, 700};
+    int prices2[3] = {650, 620, 640};
+    double etas[4] = {4, 6, 3, 2};
+    for (int i = 0; i < 4; i++) log.setName(i + 1, names[i]);
+    log.keyPrefix = "Rs ";
+    Bid bids[4];
+    bool valid[4];
+    MinHeap heap;
+    heap.setStepLog(&log);
+    int count = caseNo == 1 ? 4 : 3;
+    if (caseNo == 1) {
+        title = "Bid case 1: four offers, two at the same price (ETA breaks the tie)";
+    } else if (caseNo == 2) {
+        title = "Bid case 2: Bilal updates his offer and Omar goes offline (lazy deletion)";
+    } else {
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        bids[i].driverId = i + 1;
+        bids[i].price = caseNo == 1 ? prices1[i] : prices2[i];
+        bids[i].pickupKm = etas[i] / 2;
+        bids[i].etaMinutes = etas[i];
+        bids[i].expiresAt = 30;
+        bids[i].version = 1;
+        bids[i].active = true;
+        valid[i] = true;
+        HeapItem item = makeHeapItem(bids[i].price, (long long)(etas[i] * 100), i + 1);
+        item.version = 1;
+        heap.push(item);
+    }
+    if (caseNo == 2) {
+        bids[0].price = 610;
+        bids[0].version = 2;
+        HeapItem item = makeHeapItem(610, (long long)(etas[0] * 100), 1);
+        item.version = 2;
+        heap.push(item);
+        valid[1] = false;
+        heap.record(HEAP_LINE_SKIP, "Omar goes offline. The heap is not searched (that would be O(n)); his entry stays and is skipped when popped.", -1, -1);
+    }
+    Bid out[4];
+    popValidBids(heap, bids, valid, count, out, 4, &log);
+    return true;
+}
+
+void exampleNearbyCase(StepLog& log, string& title) {
+    title = "Nearby case 1: MINI request at A, radius 9 km, nearest 2 drivers";
+    Graph g;
+    buildExampleGraph(g);
+    double dist[MAX_NODES];
+    Dijkstra::allDistances(g, 0, dist);
+    string names[6] = {"Bilal", "Omar", "Sana", "Usman", "Ali", "Zara"};
+    int areas[6] = {3, 2, 1, 0, 4, 1};
+    bool free[6] = {true, true, false, true, true, true};
+    bool mini[6] = {true, true, true, false, true, true};
+    NearbyCandidate cands[6];
+    for (int i = 0; i < 6; i++) {
+        log.setName(i + 1, names[i]);
+        cands[i].driverId = i + 1;
+        cands[i].areaId = areas[i];
+        cands[i].free = free[i];
+        cands[i].rightType = mini[i];
+    }
+    log.keySuffix = " km";
+    int ids[2];
+    double kms[2];
+    int inRadius = 0;
+    pickNearest(dist, cands, 6, 9, ids, kms, 2, inRadius, &log);
 }

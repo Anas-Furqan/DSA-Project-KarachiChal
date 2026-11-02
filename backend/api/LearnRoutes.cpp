@@ -148,3 +148,117 @@ void ApiServer::getLearnDijkstra(const Request& req, Response& res) {
     sys.log().addAll(trace, "learn");
     sendOk(res, data, trace);
 }
+
+json stepsJson(const StepLog& log) {
+    json steps = json::array();
+    for (LearnStep* s = log.getHead(); s != NULL; s = s->next) {
+        json cells = json::array();
+        for (int i = 0; i < s->cellCount; i++) {
+            json c;
+            c["label"] = s->cells[i].label;
+            c["note"] = s->cells[i].note;
+            c["a"] = s->cells[i].a;
+            c["b"] = s->cells[i].b;
+            c["c"] = s->cells[i].c;
+            cells.push_back(c);
+        }
+        json step;
+        step["line"] = s->line;
+        step["text"] = s->text;
+        step["mark1"] = s->mark1;
+        step["mark2"] = s->mark2;
+        step["cells"] = cells;
+        steps.push_back(step);
+    }
+    return steps;
+}
+
+// open request with the most bids, or the one asked for
+Ride* liveBidRide(RideSystem& sys, int rideId) {
+    Ride* best = NULL;
+    for (int i = 0; i < sys.rideCount(); i++) {
+        Ride* r = sys.rideAt(i);
+        if (r->status != RideStatus::SEARCHING || r->bidHeap == NULL) continue;
+        if (r->id == rideId) return r;
+        if (best == NULL || r->bidHeap->size() > best->bidHeap->size()) best = r;
+    }
+    return rideId > 0 ? NULL : best;
+}
+
+void ApiServer::getLearnHeap(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    string kind = paramOrEmpty(req, "kind");
+    if (kind != "bids" && kind != "nearby" && kind != "events") {
+        sendError(res, 400, "INVALID_FIELD", "kind must be bids, nearby or events");
+        return;
+    }
+    StepLog log;
+    string input;
+    if (example) {
+        int caseNo = 1;
+        if (!readCase(req, kind == "nearby" ? 1 : 2, caseNo, res)) return;
+        if (kind == "bids") {
+            exampleBidCase(caseNo, log, input);
+        } else if (kind == "nearby") {
+            exampleNearbyCase(log, input);
+        } else {
+            exampleHeapCase(caseNo, log, input);
+        }
+        input += " (docs/DRY_RUNS.md)";
+    } else if (kind == "bids") {
+        int rideId = 0;
+        if (!paramOrEmpty(req, "ride").empty() && !readIntParam(req, "ride", rideId, res)) return;
+        Ride* r = liveBidRide(sys, rideId);
+        if (r == NULL || r->bidHeap->size() == 0) {
+            sendError(res, 404, "NO_LIVE_DATA", "No open request has offers right now. Request a ride and let drivers bid, or use the small example.");
+            return;
+        }
+        log.keyPrefix = "Rs ";
+        Bid out[MAX_NEARBY];
+        int shown = sys.sortedBids(*r, out, MAX_NEARBY, &log);
+        input = "Live: ride #" + to_string(r->id) + ", " + to_string(r->bidHeap->size()) + " heap entries, " + to_string(shown) +
+                " offers shown to the rider";
+    } else if (kind == "nearby") {
+        int area = 0;
+        if (!paramOrEmpty(req, "area").empty() && !readIntParam(req, "area", area, res)) return;
+        if (!checkArea(sys.map(), area, "area", res)) return;
+        double dist[MAX_NODES];
+        int ids[MAX_NEARBY];
+        double kms[MAX_NEARBY];
+        log.keySuffix = " km";
+        int found = sys.findNearbyDrivers(area, RideType::MINI, false, dist, ids, kms, MAX_NEARBY, NULL, &log);
+        input = "Live: MINI request at " + sys.map().areaName(area) + ", radius " + stepNum(sys.settings().searchRadiusKm) +
+                " km, " + to_string(found) + " drivers picked";
+    } else {
+        const MinHeap& events = sys.events();
+        if (events.size() == 0) {
+            sendError(res, 404, "NO_LIVE_DATA", "No events are scheduled right now. Start a ride, or use the small example.");
+            return;
+        }
+        MinHeap copy;
+        // a ride can have several events, so each copied entry gets its own value for its name
+        for (int i = 0; i < events.size(); i++) {
+            HeapItem e = events.itemAt(i);
+            log.setName(i, eventTypeName((EventType)e.type) + " #" + to_string(e.value));
+            e.value = i;
+            copy.push(e);
+        }
+        log.keyPrefix = "t=";
+        log.keySuffix = "s";
+        copy.setStepLog(&log);
+        copy.record(HEAP_LINE_TAKE, "A copy of the live event heap. The clock is at " + stepNum(sys.now()) + " s; the root is the next event.", 0, -1);
+        HeapItem item;
+        for (int i = 0; i < 5 && copy.popMin(item); i++) {
+        }
+        input = "Live: " + to_string(events.size()) + " scheduled events, the next 5 popped from a copy";
+    }
+    json data;
+    data["kind"] = kind;
+    data["example"] = example;
+    data["input"] = input;
+    data["steps"] = stepsJson(log);
+    DSTrace trace;
+    trace.add("MinHeap", "dryRun", "O(log n) per step", to_string(log.size()) + " heap steps recorded");
+    sendOk(res, data, trace);
+}

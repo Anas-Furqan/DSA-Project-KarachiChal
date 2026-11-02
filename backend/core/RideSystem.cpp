@@ -465,27 +465,25 @@ OpResult RideSystem::resetRides(DSTrace& trace) {
 // one Dijkstra from the pickup, then free drivers within the radius go into a
 // min-heap by distance and the nearest maxCount are popped
 int RideSystem::findNearbyDrivers(int pickup, RideType type, bool anyType, double dist[], int ids[], double kms[],
-                                  int maxCount, DSTrace* trace) {
+                                  int maxCount, DSTrace* trace, StepLog* log) {
     Dijkstra::allDistances(cityMap.graph(), pickup, dist, trace);
-    MinHeap nearest;
-    for (int i = 0; i < users.driverCount(); i++) {
+    int n = users.driverCount();
+    NearbyCandidate* cands = new NearbyCandidate[n + 1];
+    for (int i = 0; i < n; i++) {
         Driver* d = users.driverAt(i);
-        if (d->status != DriverStatus::AVAILABLE || (!anyType && d->type != type)) continue;
-        double km = dist[d->areaId];
-        if (km < 0 || km > config.searchRadiusKm) continue;
-        nearest.push(makeHeapItem(km, d->id, d->id));
+        cands[i].driverId = d->id;
+        cands[i].areaId = d->areaId;
+        cands[i].free = d->status == DriverStatus::AVAILABLE;
+        cands[i].rightType = anyType || d->type == type;
+        if (log) log->setName(d->id, d->name);
     }
-    int found = 0;
-    HeapItem item;
-    while (found < maxCount && nearest.popMin(item)) {
-        ids[found] = item.value;
-        kms[found] = item.key;
-        found++;
-    }
+    int inRadius = 0;
+    int found = pickNearest(dist, cands, n, config.searchRadiusKm, ids, kms, maxCount, inRadius, log);
+    delete[] cands;
     if (trace) {
         trace->add("MinHeap", "nearbyDrivers", "O(D log D)",
-                   to_string(nearest.size() + found) + " free drivers within " + DSTrace::num(config.searchRadiusKm, 0) +
-                       " km of " + cityMap.areaName(pickup) + ", nearest " + to_string(found) + " picked");
+                   to_string(inRadius) + " free drivers within " + DSTrace::num(config.searchRadiusKm, 0) + " km of " +
+                       cityMap.areaName(pickup) + ", nearest " + to_string(found) + " picked");
     }
     return found;
 }
