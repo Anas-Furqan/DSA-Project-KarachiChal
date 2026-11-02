@@ -186,7 +186,10 @@ void ApiServer::getAdminLive(const Request& req, Response& res) {
     int online = 0;
     for (int i = 0; i < accounts.driverCount(); i++) {
         Driver* d = accounts.driverAt(i);
-        if (d->status == DriverStatus::PENDING || d->status == DriverStatus::REJECTED || d->status == DriverStatus::OFFLINE) continue;
+        if (d->status == DriverStatus::PENDING || d->status == DriverStatus::REJECTED || d->status == DriverStatus::OFFLINE ||
+            d->status == DriverStatus::SUSPENDED) {
+            continue;
+        }
         drivers.push_back(driverLiveJson(*d, sys));
         if (d->status == DriverStatus::AVAILABLE) online++;
     }
