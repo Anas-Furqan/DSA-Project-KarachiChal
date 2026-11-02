@@ -56,7 +56,7 @@ const API = {
       banner = document.createElement("div");
       banner.id = "serverBanner";
       banner.className = "banner";
-      banner.innerHTML = 'Server not running. Start it with build.bat run <button class="btn">Retry</button>';
+      banner.innerHTML = 'Server not running. Start it with build.bat run <button class="btn !py-1.5">Retry</button>';
       banner.querySelector("button").addEventListener("click", () => location.reload());
       document.body.appendChild(banner);
     }
@@ -72,10 +72,13 @@ const UI = {
       box.className = "toasts";
       document.body.appendChild(box);
     }
+    const icons = { info: "circle-check", error: "circle-alert", warn: "triangle-alert" };
     const el = document.createElement("div");
     el.className = "toast " + kind;
-    el.innerHTML = `<b>${UI.escape(title)}</b>${text ? UI.escape(text) : ""}`;
+    el.setAttribute("role", "status");
+    el.innerHTML = `<i data-lucide="${icons[kind] || icons.info}"></i><div><b>${UI.escape(title)}</b>${text ? `<span class="opacity-75">${UI.escape(text)}</span>` : ""}</div>`;
     box.appendChild(el);
+    UI.icons(el);
     setTimeout(() => el.remove(), ms);
   },
 
@@ -110,23 +113,54 @@ const UI = {
   },
 
   show(id, visible) { document.getElementById(id).hidden = !visible; },
+
+  // turns <i data-lucide="name"> into SVG icons; call after rendering new HTML
+  icons(root) {
+    if (!window.lucide) return;
+    try { lucide.createIcons({ root: root || document }); } catch (e) { /* icons are decoration */ }
+  },
+
+  // grey shimmering rows shown while a list loads
+  skeleton(rows = 4) {
+    let html = '<div class="flex flex-col gap-3 py-2">';
+    for (let i = 0; i < rows; i++) html += `<div class="skeleton h-10" style="width:${100 - (i % 3) * 12}%"></div>`;
+    return html + "</div>";
+  },
+
+  // counts a number up to its new value
+  countTo(el, value) {
+    const from = Number(el.dataset.value || 0);
+    el.dataset.value = value;
+    if (from === value || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = value; return; }
+    const start = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - start) / 500);
+      el.textContent = Math.round(from + (value - from) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
 };
 
-// light by default; the choice is remembered in localStorage (a per-viewer convenience)
+// light by default; the choice is remembered in localStorage (a per-viewer convenience).
+// Pages set the "dark" class in <head> before paint; maps listen for the "kc-theme" event to swap tiles.
 const Theme = {
+  dark() { return document.documentElement.classList.contains("dark"); },
   init() {
     let saved = null;
     try { saved = localStorage.getItem("kc.theme"); } catch (e) { /* ignore */ }
-    if (saved === "dark") document.documentElement.dataset.theme = "dark";
-    const btn = document.getElementById("themeBtn");
-    if (btn) btn.addEventListener("click", () => this.toggle());
+    if (saved === "dark") document.documentElement.classList.add("dark");
+    if (this.dark()) document.documentElement.dataset.theme = "dark";
+    document.querySelectorAll("[data-theme-toggle], #themeBtn").forEach((b) => b.addEventListener("click", () => this.toggle()));
   },
   toggle() {
-    const dark = document.documentElement.dataset.theme !== "dark";
+    const dark = !this.dark();
+    document.documentElement.classList.toggle("dark", dark);
     if (dark) document.documentElement.dataset.theme = "dark";
     else delete document.documentElement.dataset.theme;
     try { localStorage.setItem("kc.theme", dark ? "dark" : "light"); } catch (e) { /* ignore */ }
+    window.dispatchEvent(new CustomEvent("kc-theme", { detail: { dark } }));
   },
 };
 
-document.addEventListener("DOMContentLoaded", () => Theme.init());
+document.addEventListener("DOMContentLoaded", () => { Theme.init(); UI.icons(); });

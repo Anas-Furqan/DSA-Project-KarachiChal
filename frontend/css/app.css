@@ -1,0 +1,88 @@
+/* app.css: design tokens (light default, dark under .dark) and the Leaflet map pieces Tailwind can't reach */
+:root {
+  --brand: 193 241 29;
+  --brand-ink: 77 124 15;
+  --brand-fg: 17 20 15;
+  --brand-soft: 242 252 210;
+  --night: 20 23 18;
+  --bg: 245 246 242;
+  --surface: 255 255 255;
+  --surface-2: 240 242 236;
+  --line: 226 230 220;
+  --ink: 17 20 15;
+  --muted: 92 99 90;
+  --faint: 140 147 138;
+  --ok: 21 128 61;
+  --ok-soft: 220 247 228;
+  --warn: 180 105 0;
+  --warn-soft: 254 242 212;
+  --danger: 210 45 45;
+  --danger-soft: 253 230 230;
+  --info: 37 99 235;
+  --info-soft: 225 235 254;
+  color-scheme: light;
+}
+
+.dark {
+  --brand-ink: 193 241 29;
+  --brand-soft: 38 50 12;
+  --bg: 11 13 10;
+  --surface: 21 24 20;
+  --surface-2: 30 34 29;
+  --line: 44 49 42;
+  --ink: 236 240 232;
+  --muted: 160 168 157;
+  --faint: 112 120 109;
+  --ok: 74 222 128;
+  --ok-soft: 20 48 30;
+  --warn: 245 176 66;
+  --warn-soft: 56 42 15;
+  --danger: 248 113 113;
+  --danger-soft: 60 25 25;
+  --info: 96 165 250;
+  --info-soft: 22 36 62;
+  color-scheme: dark;
+}
+
+/* map */
+.leaflet-container { font-family: inherit; background: rgb(var(--surface-2)); }
+.leaflet-control-zoom { border: none !important; box-shadow: 0 2px 10px rgb(0 0 0 / 0.15) !important; border-radius: 12px !important; overflow: hidden; }
+.leaflet-control-zoom a { background: rgb(var(--surface)) !important; color: rgb(var(--ink)) !important; border-color: rgb(var(--line)) !important; }
+.leaflet-control-attribution { background: rgb(var(--surface) / 0.8) !important; color: rgb(var(--muted)) !important; }
+.leaflet-tooltip { background: rgb(var(--ink)); color: rgb(var(--bg)); border: none; border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.2); font-weight: 600; }
+.leaflet-tooltip-top::before { border-top-color: rgb(var(--ink)); }
+
+.area-dot { width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--surface)); border: 2px solid rgb(var(--faint)); transition: transform 150ms; }
+.area-dot:hover { transform: scale(1.4); }
+.road { stroke: rgb(var(--faint)); stroke-width: 2; stroke-opacity: 0.45; fill: none; }
+.road.traffic-2 { stroke: #e59a1a; stroke-opacity: 0.95; stroke-width: 4; }
+.road.traffic-3 { stroke: #dc2626; stroke-opacity: 0.95; stroke-width: 4; }
+.road.blocked { stroke: #dc2626; stroke-dasharray: 6 6; stroke-opacity: 1; stroke-width: 4; }
+.road.selected { stroke: rgb(var(--info)); stroke-opacity: 1; stroke-width: 6; }
+.road-hit { stroke: transparent; stroke-width: 16; cursor: pointer; fill: none; }
+.route { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.route.trip { stroke: rgb(var(--ink)); }
+.route.to-pickup { stroke: rgb(var(--info)); stroke-dasharray: 1 10; stroke-width: 6; }
+.route.preview { stroke: rgb(var(--ink)); stroke-dasharray: 10 8; stroke-opacity: 0.75; }
+.surge-zone { fill: #f59e0b; fill-opacity: 0.16; stroke: #f59e0b; stroke-width: 1.5; }
+.surge-zone.hot { fill: #dc2626; stroke: #dc2626; }
+
+.pin { filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.3)); }
+.car { width: 30px; height: 30px; transform-origin: 50% 50%; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35)); }
+.car .body { fill: #16a34a; stroke: #fff; stroke-width: 1.2; }
+.car-icon.busy .body { fill: #2563eb; }
+.car-icon.offered .body { fill: #f59e0b; }
+
+/* bottom sheet (rider + driver): a sheet on phones, a side panel from 768px */
+.sheet { transition: height 320ms cubic-bezier(.2,.7,.2,1); }
+@media (max-width: 767px) {
+  .sheet { height: 46dvh; }
+  .sheet.expanded { height: 88dvh; }
+}
+
+/* Learning Mode targets are found by [data-learn]; this is how a highlighted one looks */
+.learn-spot { outline: 3px solid rgb(var(--brand)); outline-offset: 3px; border-radius: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
