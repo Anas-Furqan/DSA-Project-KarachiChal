@@ -5,13 +5,14 @@ Admin.sections.approvals = {
 
   async open() {
     const box = document.getElementById("approvalList");
+    if (!box.innerHTML) box.innerHTML = '<div class="p-5">' + UI.skeleton(3) + "</div>";
     try {
       const data = await API.get("/api/admin/pending-drivers");
       this.lastCount = data.drivers.length;
-      box.innerHTML = data.drivers.length ? data.drivers.map((d, i) => `<div class="request-row">
-          <span class="queue-pos">${i + 1}</span>
-          <div class="grow">
-            <b>${UI.escape(d.name)}</b> <span class="muted small">registered ${UI.date(d.createdAt)}</span>
+      box.innerHTML = data.drivers.length ? data.drivers.map((d, i) => `<div class="request-row flex flex-col sm:flex-row gap-4 p-5 border-b border-line last:border-0 animate-rise">
+          <span class="w-9 h-9 shrink-0 rounded-full ${i === 0 ? "bg-brand text-brand-fg" : "bg-surface-2 text-muted"} grid place-items-center font-bold text-sm" title="Position in the queue">${i + 1}</span>
+          <div class="grow min-w-0">
+            <b class="text-base">${UI.escape(d.name)}</b> <span class="muted small">registered ${UI.date(d.createdAt)}</span>
             <dl class="facts">
               <dt>Phone</dt><dd>${UI.escape(d.phone)}</dd>
               <dt>ID number</dt><dd>${UI.escape(d.cnic || "–")}</dd>
@@ -20,11 +21,12 @@ Admin.sections.approvals = {
               <dt>Home area</dt><dd>${UI.escape(Admin.mapData.areas[d.homeArea] ? Admin.mapData.areas[d.homeArea].name : "–")}</dd>
             </dl>
           </div>
-          <div class="row">
-            <button class="btn danger" data-reject="${d.id}">Reject</button>
-            <button class="btn primary" data-approve="${d.id}">Approve</button>
+          <div class="flex gap-2 sm:self-center">
+            <button class="btn danger" data-reject="${d.id}"><i data-lucide="x"></i>Reject</button>
+            <button class="btn primary" data-approve="${d.id}"><i data-lucide="check"></i>Approve</button>
           </div>
-        </div>`).join("") : '<p class="empty">No drivers are waiting for approval.</p>';
+        </div>`).join("") : `<div class="flex flex-col items-center gap-2 py-14 text-faint"><i data-lucide="inbox" class="w-8 h-8"></i>No drivers are waiting for approval.</div>`;
+      UI.icons(box);
       box.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", () => this.approve(b, Number(b.dataset.approve))));
       box.querySelectorAll("[data-reject]").forEach((b) => b.addEventListener("click", () => this.reject(b, Number(b.dataset.reject))));
     } catch (e) {

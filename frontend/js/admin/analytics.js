@@ -1,9 +1,11 @@
-// analytics.js: stat tiles and three Chart.js charts (colours checked for colour blindness, see css tokens)
+// analytics.js: stat tiles and three Chart.js charts; colours come from the design tokens and follow the theme
 Admin.sections.analytics = {
   charts: {},
+  last: null,
 
-  css(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // a token from css/app.css as a CSS colour, e.g. css("--ink") -> "rgb(17 20 15)"
+  css(name, alpha = 1) {
+    return `rgb(${getComputedStyle(document.documentElement).getPropertyValue(name).trim()} / ${alpha})`;
   },
 
   async open() {
@@ -20,12 +22,17 @@ Admin.sections.analytics = {
     document.getElementById("aWait").textContent = a.completed + a.active > 0 && a.avgWaitMin > 0 ? a.avgWaitMin.toFixed(1) + " min" : "–";
     document.getElementById("aFare").textContent = a.completed ? UI.money(a.avgFare) : "–";
     document.getElementById("aTop").textContent = a.topEarner ? `${a.topEarner.name} · ${UI.money(a.topEarner.earnings)}` : "–";
+    this.last = a;
     this.draw(a);
+    if (!this.themeWired) {
+      this.themeWired = true;
+      window.addEventListener("kc-theme", () => { if (this.last) this.draw(this.last); });
+    }
   },
 
   base() {
     const ink = this.css("--muted");
-    const grid = this.css("--border");
+    const grid = this.css("--line");
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -45,7 +52,7 @@ Admin.sections.analytics = {
 
   draw(a) {
     if (typeof Chart === "undefined") return;
-    const accent = this.css("--accent");
+    const accent = this.css("--brand-ink");
     this.upsert("hours", "chartHours", {
       type: "bar",
       data: {
@@ -62,21 +69,21 @@ Admin.sections.analytics = {
         labels: ["Bike", "Mini", "AC Car"],
         datasets: [{
           data: types.map((t) => a.byType[t] || 0),
-          backgroundColor: [this.css("--c-bike"), this.css("--c-mini"), this.css("--c-ac")],
+          backgroundColor: ["#f59e0b", this.css("--brand"), this.css("--night")],
           borderColor: this.css("--surface"),
           borderWidth: 2,
         }],
       },
       options: {
         responsive: true, maintainAspectRatio: false, cutout: "60%",
-        plugins: { legend: { position: "bottom", labels: { color: this.css("--text"), boxWidth: 12 } } },
+        plugins: { legend: { position: "bottom", labels: { color: this.css("--ink"), boxWidth: 12 } } },
       },
     });
 
     const busiest = a.busiest.length ? a.busiest : [{ name: "No rides yet", requests: 0 }];
     const options = this.base();
     options.indexAxis = "y";
-    options.scales.x.grid = { color: this.css("--border") };
+    options.scales.x.grid = { color: this.css("--line") };
     options.scales.x.ticks = { color: this.css("--muted"), precision: 0 };
     options.scales.y.grid = { display: false };
     this.upsert("busiest", "chartBusiest", {

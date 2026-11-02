@@ -32,12 +32,13 @@ Admin.sections.drivers = {
     document.getElementById("driverHint").textContent = params.has("minRating") || params.has("maxRating")
       ? "Rating filter uses an AVL range query, so only drivers who have been rated are shown." : "";
     const box = document.getElementById("driverTable");
+    if (!box.innerHTML) box.innerHTML = '<div class="p-4">' + UI.skeleton(5) + "</div>";
     try {
       const data = await API.get("/api/admin/drivers?" + params.toString());
       this.page = data.page;
       box.innerHTML = (data.items.length ? `<table class="list"><thead><tr><th>Driver</th><th>Vehicle</th><th>Status</th><th>Rating</th><th>Trips</th><th>Earnings</th><th></th></tr></thead><tbody>${
         data.items.map((d) => `<tr>
-          <td><b>${UI.escape(d.name)}</b><br><span class="muted small">${UI.escape(d.phone)}</span></td>
+          <td><div class="flex items-center gap-3"><div class="avatar !w-9 !h-9 !text-xs">${UI.escape(d.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase())}</div><div><b>${UI.escape(d.name)}</b><br><span class="muted small">${UI.escape(d.phone)}</span></div></div></td>
           <td>${d.type} · ${UI.escape(d.plate)}<br><span class="muted small">${UI.escape(d.vehicleModel || "")} ${UI.escape(d.vehicleColor || "")}</span></td>
           <td>${driverStatusBadge(d.status)}</td><td>${UI.rating(d.rating, d.ratingCount)}</td><td>${d.trips}</td><td>${UI.money(d.earnings)}</td>
           <td class="actions">
@@ -47,7 +48,8 @@ Admin.sections.drivers = {
               : d.status !== "PENDING" && d.status !== "REJECTED" ? `<button class="btn" data-suspend="${d.id}">Suspend</button>` : ""}
             <button class="btn danger" data-delete="${d.id}">Delete</button>
           </td></tr>`).join("")
-      }</tbody></table>` : '<p class="empty">No drivers match.</p>') + pagerHtml(data);
+      }</tbody></table>` : '<div class="flex flex-col items-center gap-2 py-14 text-faint"><i data-lucide="search-x" class="w-8 h-8"></i>No drivers match.</div>') + pagerHtml(data);
+      UI.icons(box);
       const byId = new Map(data.items.map((d) => [String(d.id), d]));
       box.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => this.load(Number(b.dataset.page))));
       box.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => this.view(Number(b.dataset.view))));

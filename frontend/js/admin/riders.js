@@ -24,6 +24,7 @@ Admin.sections.riders = {
     if (q) params.set("q", q);
     if (status) params.set("status", status);
     const box = document.getElementById("riderTable");
+    if (!box.innerHTML) box.innerHTML = '<div class="p-4">' + UI.skeleton(5) + "</div>";
     try {
       const data = await API.get("/api/admin/riders?" + params.toString());
       this.page = data.page;
@@ -38,7 +39,8 @@ Admin.sections.riders = {
             <button class="btn" data-block="${r.id}">${r.blocked ? "Unblock" : "Block"}</button>
             <button class="btn danger" data-delete="${r.id}">Delete</button>
           </td></tr>`).join("")
-      }</tbody></table>` : '<p class="empty">No riders match.</p>') + pagerHtml(data);
+      }</tbody></table>` : '<div class="flex flex-col items-center gap-2 py-14 text-faint"><i data-lucide="search-x" class="w-8 h-8"></i>No riders match.</div>') + pagerHtml(data);
+      UI.icons(box);
       const byId = new Map(data.items.map((r) => [String(r.id), r]));
       box.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => this.load(Number(b.dataset.page))));
       box.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => this.view(Number(b.dataset.view))));

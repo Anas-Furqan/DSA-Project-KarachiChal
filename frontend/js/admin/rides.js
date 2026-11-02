@@ -17,6 +17,7 @@ Admin.sections.rides = {
   async load() {
     const status = document.getElementById("rideStatus").value;
     const box = document.getElementById("rideTable");
+    if (!box.innerHTML) box.innerHTML = '<div class="p-4">' + UI.skeleton(5) + "</div>";
     try {
       const data = await API.get("/api/admin/rides" + (status ? "?status=" + status : ""));
       box.innerHTML = data.rides.length ? `<table class="list"><thead><tr><th>Ride</th><th>Rider</th><th>Route</th><th>Driver</th><th>Status</th><th>Fare</th><th>Booked</th><th></th></tr></thead><tbody>${
@@ -26,7 +27,8 @@ Admin.sections.rides = {
           <td>${rideStatusBadge(r.status)}</td>
           <td>${UI.money(r.fare || r.offerFare)}</td><td>${UI.date(r.createdAt)}</td>
           <td class="actions"><button class="btn" data-ride="${r.id}">Details</button></td></tr>`).join("")
-      }</tbody></table>` : '<p class="empty">No rides yet.</p>';
+      }</tbody></table>` : '<div class="flex flex-col items-center gap-2 py-14 text-faint"><i data-lucide="route" class="w-8 h-8"></i>No rides yet.</div>';
+      UI.icons(box);
       box.querySelectorAll("[data-ride]").forEach((b) => b.addEventListener("click", () => this.details(Number(b.dataset.ride))));
     } catch (e) {
       UI.error(e, "Could not load rides");
@@ -56,8 +58,8 @@ Admin.sections.rides = {
           ${cancelled ? `<dt>${r.status === "EXPIRED" ? "Expired" : "Cancelled by " + r.cancelledBy.toLowerCase()}</dt><dd>${UI.escape(r.cancelReason || "–")}</dd>` : ""}
           ${r.rating ? `<dt>Rating</dt><dd>driver ★ ${r.rating}${r.riderRating ? ", rider ★ " + r.riderRating : ""}</dd>` : ""}
         </dl>
-        <div class="map small-map" id="rideMap"></div>
-        <h4>Bids (${bids.length})</h4>
+        <div class="h-64 rounded-2xl overflow-hidden border border-line mt-2" id="rideMap" data-learn="dijkstra"></div>
+        <h4 class="mt-5 mb-2" data-learn="bid-heap">Bids (${bids.length})</h4>
         ${bids.length ? `<table class="list"><thead><tr><th>Driver</th><th>Price</th><th>Pickup</th><th></th></tr></thead><tbody>${
           bids.map((b) => `<tr><td>${UI.escape(b.driverName)}</td><td>${UI.money(b.price)}</td><td>${b.pickupKm.toFixed(1)} km</td>
             <td>${b.won ? '<span class="badge green">Accepted</span>' : ""}</td></tr>`).join("")

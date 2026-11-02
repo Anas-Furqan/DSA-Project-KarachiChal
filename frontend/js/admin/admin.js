@@ -20,7 +20,13 @@ const Admin = {
       UI.error(e, "Could not load the map");
       return;
     }
-    document.querySelectorAll(".nav").forEach((n) => n.addEventListener("click", () => this.open(n.dataset.section)));
+    document.querySelectorAll(".nav[data-section]").forEach((n) => n.addEventListener("click", () => this.open(n.dataset.section)));
+    document.getElementById("activityList").innerHTML = UI.skeleton(6);
+    document.getElementById("topSearch").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      document.getElementById("driverSearch").value = e.target.value.trim();
+      this.open("drivers");
+    });
     this.liveView = new CityMapView("liveMap", this.mapData);
     this.surgeLayer = L.layerGroup().addTo(this.liveView.map);
     Live.start("admin", () => this.refresh());
@@ -28,7 +34,8 @@ const Admin = {
 
   open(name) {
     this.current = name;
-    document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("active", n.dataset.section === name));
+    document.querySelectorAll(".nav[data-section]").forEach((n) => n.classList.toggle("active", n.dataset.section === name));
+    window.scrollTo(0, 0);
     document.querySelectorAll("[data-section-body]").forEach((s) => (s.hidden = s.dataset.sectionBody !== name));
     if (name === "dashboard") this.liveView.invalidate();
     if (this.sections[name]) this.sections[name].open();
@@ -42,10 +49,10 @@ const Admin = {
       return;
     }
     const c = this.live.counts;
-    document.getElementById("cOnline").textContent = c.onlineDrivers;
-    document.getElementById("cActive").textContent = c.activeRides;
-    document.getElementById("cWaiting").textContent = c.searching;
-    document.getElementById("cPending").textContent = c.pendingApprovals;
+    UI.countTo(document.getElementById("cOnline"), c.onlineDrivers);
+    UI.countTo(document.getElementById("cActive"), c.activeRides);
+    UI.countTo(document.getElementById("cWaiting"), c.searching);
+    UI.countTo(document.getElementById("cPending"), c.pendingApprovals);
     document.getElementById("navPending").textContent = c.pendingApprovals > 0 ? c.pendingApprovals : "";
     this.liveView.setRoads(this.live.roads);
     this.liveView.setDrivers(this.live.drivers, this.live.now);
@@ -60,7 +67,9 @@ const Admin = {
     try {
       const data = await API.get("/api/admin/activity");
       document.getElementById("activityList").innerHTML = data.items.length
-        ? data.items.map((i) => `<li><span class="muted small">${new Date(i.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${UI.escape(i.text)}</li>`).join("")
+        ? data.items.map((i) => `<li class="relative pl-5 py-2.5 border-l border-line text-sm">
+            <span class="absolute -left-[5px] top-4 w-2.5 h-2.5 rounded-full bg-brand ring-4 ring-surface"></span>
+            <span class="block text-xs text-faint tabular-nums">${new Date(i.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${UI.escape(i.text)}</li>`).join("")
         : '<li class="empty">Nothing has happened yet.</li>';
     } catch (e) {
       /* the next change event tries again */
@@ -86,7 +95,7 @@ const Admin = {
 
 function driverStatusBadge(status) {
   const colors = { AVAILABLE: "green", TO_PICKUP: "blue", AT_PICKUP: "blue", ON_TRIP: "blue", PENDING: "amber", REJECTED: "red", SUSPENDED: "red" };
-  return `<span class="badge ${colors[status] || ""}">${UI.status(status)}</span>`;
+  return `<span class="badge ${colors[status] || ""}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>${UI.status(status)}</span>`;
 }
 
 function rideStatusBadge(status) {
