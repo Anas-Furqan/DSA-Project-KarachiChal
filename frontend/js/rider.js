@@ -15,7 +15,6 @@ const Rider = {
 
   async init() {
     this.wireRegister();
-    Auth.wireTabs();
     await Auth.start("rider", () => this.enter());
   },
 
@@ -26,6 +25,8 @@ const Rider = {
         const mapData = await API.get("/api/map");
         this.mapData = mapData;
         this.view = new CityMapView("map", mapData);
+        this.view.coverage = sheetCoverage;
+        this.view.fitAll();
         this.view.onAreaClick = (id) => this.onMapClick(id, mapData.areas[id].name);
       } catch (e) {
         UI.error(e, "Could not load the map");
@@ -87,8 +88,10 @@ const Rider = {
   },
 
   showStep(name) {
+    const changed = this.step !== name;
     this.step = name;
     document.querySelectorAll("#flowCard .step").forEach((s) => (s.hidden = s.dataset.step !== name));
+    if (changed) window.dispatchEvent(new CustomEvent("sheet", { detail: name === "searching" || name === "history" ? "expand" : "collapse" }));
     if (name === "where") {
       this.view.showRoute("trip", null);
       this.view.showRoute("to-pickup", null);
@@ -165,7 +168,7 @@ const Rider = {
     if (!fare || fare < f.min) { hint.textContent = `Minimum fare is Rs ${f.min}`; ok = false; }
     else if (fare > f.max) { hint.textContent = `Maximum fare is Rs ${f.max}`; ok = false; }
     else hint.textContent = `Estimated fare Rs ${f.estimate} · you can offer from Rs ${f.min}`;
-    hint.style.color = ok ? "" : "var(--danger)";
+    hint.classList.toggle("!text-danger", !ok);
     button.disabled = !ok;
     return ok;
   },
@@ -220,8 +223,7 @@ const Rider = {
   async acceptBid(button, driverId) {
     await UI.busy(button, async () => {
       try {
-        const r = await API.post("/api/rider/accept-bid", { driverId });
-        UI.toast("Driver accepted", r.message);
+        await API.post("/api/rider/accept-bid", { driverId });
         await this.refresh();
       } catch (e) {
         UI.error(e, "Could not accept this offer");
@@ -308,14 +310,19 @@ const Rider = {
     const box = document.getElementById("bidList");
     if (data.bids.length > this.lastBidCount) UI.toast("New offer", "A driver sent you an offer", "info", 2500);
     this.lastBidCount = data.bids.length;
-    box.innerHTML = data.bids.length ? data.bids.map((b) => `
-      <div class="bid-card">
+    const known = new Set(this.shownBids || []);
+    this.shownBids = data.bids.map((b) => b.driverId + ":" + b.price);
+    box.innerHTML = data.bids.length ? data.bids.map((b, i) => `
+      <div class="bid-card flex items-center gap-3 p-3 rounded-2xl border ${i === 0 ? "border-ink bg-brand-soft/60" : "border-line bg-surface"} ${known.has(b.driverId + ":" + b.price) ? "" : "animate-slidein"}">
         <div class="avatar">${UI.escape(initials(b.driver.name))}</div>
-        <div class="grow"><b>${UI.escape(b.driver.name)}</b>
-          <p class="muted small">${UI.rating(b.driver.rating, b.driver.ratingCount)} · ${b.driver.type} · ${UI.escape(b.driver.plate)} · ${Math.max(1, Math.round(b.etaMinutes))} min away</p></div>
-        <div style="text-align:right"><div class="price">Rs ${b.price}</div>
-          <button class="btn primary" data-accept="${b.driverId}">Accept</button></div>
-      </div>`).join("") : '<p class="empty">Waiting for drivers to answer… offers appear here, cheapest first.</p>';
+        <div class="grow min-w-0"><b class="truncate block">${UI.escape(b.driver.name)}</b>
+          <p class="muted small truncate">${UI.rating(b.driver.rating, b.driver.ratingCount)} · ${b.driver.type} · ${UI.escape(b.driver.plate)}</p>
+          <p class="text-xs font-semibold text-brand-ink">${Math.max(1, Math.round(b.etaMinutes))} min away${i === 0 ? " · cheapest" : ""}</p></div>
+        <div class="text-right shrink-0"><div class="price text-xl font-extrabold tabular-nums">Rs ${b.price}</div>
+          <button class="btn primary !px-3 !py-1.5 mt-1" data-accept="${b.driverId}">Accept</button></div>
+      </div>`).join("") : `<div class="flex flex-col items-center gap-2 py-6 text-center text-faint text-sm">
+        <i data-lucide="hourglass" class="w-6 h-6"></i>Waiting for drivers to answer.<br>Offers appear here, cheapest first.</div>`;
+    UI.icons(box);
     box.querySelectorAll("[data-accept]").forEach((btn) => btn.addEventListener("click", () => this.acceptBid(btn, Number(btn.dataset.accept))));
     document.querySelectorAll("[data-raise]").forEach((b) => {
       b.disabled = Math.round(r.offerFare * (1 + Number(b.dataset.raise) / 100)) > r.maxFare;
@@ -329,6 +336,8 @@ const Rider = {
     const r = this.data && this.data.ride;
     if (!r || r.status !== "SEARCHING") return;
     const left = Math.max(0, r.secondsLeft - (performance.now() - this.receivedAt) / 1000);
+    if (this.searchRide !== r.id || r.secondsLeft > this.searchTotal) { this.searchRide = r.id; this.searchTotal = Math.max(1, r.secondsLeft); }
+    document.getElementById("searchBar").style.width = Math.min(100, (left / this.searchTotal) * 100) + "%";
     document.getElementById("searchTimer").textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} left`;
   },
 
@@ -378,16 +387,17 @@ const Rider = {
     if (this.step === "live" || this.step === "searching") { UI.toast("Finish your current ride first", "", "warn"); return; }
     this.showStep("history");
     const box = document.getElementById("historyList");
-    box.innerHTML = '<p class="empty">Loading…</p>';
+    box.innerHTML = UI.skeleton(4);
     try {
       const data = await API.get("/api/rider/history");
       box.innerHTML = data.rides.length ? data.rides.map((r) => `
-        <div class="history-item">
-          <div><b>${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</b>
+        <div class="flex justify-between gap-3 py-3 border-b border-line last:border-0">
+          <div class="min-w-0"><b class="block truncate">${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</b>
             <p class="muted small">${UI.date(r.createdAt)} · ${r.type}${r.driver ? " · " + UI.escape(r.driver.name) : ""}</p></div>
-          <div style="text-align:right"><b>${r.status === "COMPLETED" ? UI.money(r.fare) : "–"}</b>
-            <p class="small">${statusBadge(r)}${r.rating ? " " + "★".repeat(r.rating) : ""}</p></div>
-        </div>`).join("") : '<p class="empty">No rides yet. Book your first one!</p>';
+          <div class="text-right shrink-0"><b>${r.status === "COMPLETED" ? UI.money(r.fare) : "–"}</b>
+            <p class="small mt-0.5">${statusBadge(r)}${r.rating ? ' <span class="text-amber-400">' + "★".repeat(r.rating) + "</span>" : ""}</p></div>
+        </div>`).join("") : `<div class="flex flex-col items-center gap-2 py-10 text-center text-faint text-sm"><i data-lucide="map" class="w-7 h-7"></i>No rides yet. Book your first one!</div>`;
+      UI.icons(box);
     } catch (e) {
       box.innerHTML = '<p class="empty">Could not load your rides.</p>';
     }

@@ -2,148 +2,179 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KarachiChal Rider</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>try { if (localStorage.getItem("kc.theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="css/base.css">
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="js/common/design.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>Rider</small></span></a>
-    <div class="spacer"></div>
-    <span class="who" id="whoName"></span>
-    <button class="btn ghost" id="historyBtn" hidden>My rides</button>
-    <button class="btn ghost" id="logoutBtn" hidden>Log out</button>
-    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+<body class="h-dvh overflow-hidden">
+  <!-- floating top bar over the map -->
+  <header class="fixed top-0 inset-x-0 z-[1200] p-3 sm:p-4 flex items-center gap-2 pointer-events-none">
+    <a href="/" class="pointer-events-auto flex items-center gap-2 h-11 pl-1.5 pr-4 rounded-2xl bg-surface/95 backdrop-blur shadow-soft border border-line font-extrabold">
+      <span class="w-8 h-8 rounded-xl bg-night text-brand grid place-items-center text-sm">K</span>
+      <span>KarachiChal <span class="font-semibold text-muted text-sm">Rider</span></span>
+    </a>
+    <div class="ml-auto pointer-events-auto flex items-center gap-1 h-11 px-1 rounded-2xl bg-surface/95 backdrop-blur shadow-soft border border-line">
+      <span class="hidden sm:block px-2 text-sm font-semibold text-muted" id="whoName"></span>
+      <button class="btn ghost icon-btn !w-9 !h-9" id="historyBtn" title="My rides" aria-label="My rides" hidden><i data-lucide="history"></i></button>
+      <button class="btn ghost icon-btn !w-9 !h-9" data-theme-toggle title="Light / dark theme" aria-label="Toggle theme"><i data-lucide="sun-moon"></i></button>
+      <button class="btn ghost icon-btn !w-9 !h-9" id="logoutBtn" title="Log out" aria-label="Log out" hidden><i data-lucide="log-out"></i></button>
+    </div>
   </header>
 
-  <main class="page">
-    <!-- login / register -->
-    <section id="authView" class="narrow" hidden>
-      <div class="card fade-in">
-        <div class="tabs">
-          <button class="tab active" data-auth-tab="login">Log in</button>
-          <button class="tab" data-auth-tab="register">Create account</button>
+  <!-- login / register -->
+  <section id="authView" class="min-h-dvh grid place-items-center px-4 py-24 bg-[radial-gradient(circle_at_20%_20%,rgb(var(--brand)/0.25),transparent_45%)]" hidden>
+    <div class="w-full max-w-md animate-rise" x-data="{ tab: 'login' }">
+      <h1 class="text-3xl font-extrabold">Ride anywhere in Karachi</h1>
+      <p class="mt-2 text-muted">Name your price, pick a driver, go.</p>
+      <div class="card mt-6">
+        <div class="tabs mb-5">
+          <button class="tab" :class="{ active: tab === 'login' }" data-auth-tab="login" @click="tab = 'login'">Log in</button>
+          <button class="tab" :class="{ active: tab === 'register' }" data-auth-tab="register" @click="tab = 'register'">Create account</button>
         </div>
-        <form id="loginForm" class="stack">
-          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
-          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password"></div>
-          <button class="btn primary block" type="submit">Log in</button>
+        <form id="loginForm" class="stack" x-show="tab === 'login'" data-learn="hash-login">
+          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel" autocomplete="username"></div>
+          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password" autocomplete="current-password"></div>
+          <button class="btn primary block big" type="submit">Log in <i data-lucide="arrow-right"></i></button>
         </form>
-        <form id="registerForm" class="stack" hidden>
-          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40"></div>
+        <form id="registerForm" class="stack" x-show="tab === 'register'" x-cloak data-learn="hash-login">
+          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40" autocomplete="name"></div>
           <div class="field"><label for="regPhone">Phone</label><input class="input" id="regPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
-          <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password"><span class="hint">At least 6 characters</span></div>
-          <button class="btn primary block" type="submit">Create account</button>
+          <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password" autocomplete="new-password"><span class="hint">At least 6 characters</span></div>
+          <button class="btn primary block big" type="submit">Create account</button>
         </form>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="appView" hidden>
-      <div class="split">
-        <div class="card" id="flowCard">
-          <!-- 1. where to -->
-          <div class="step" data-step="where">
-            <div class="step-head"><h2>Where to?</h2><span class="step-count">Step 1 of 3</span></div>
-            <div class="stack">
-              <div class="field"><label for="pickupInput">Pickup</label><input class="input" id="pickupInput" placeholder="Search area, e.g. Saddar"></div>
-              <div class="field"><label for="dropInput">Drop</label><input class="input" id="dropInput" placeholder="Search area, e.g. Clifton"></div>
-              <p class="hint">You can also click two areas on the map.</p>
-              <button class="btn primary block big" id="quoteBtn">See prices</button>
+  <section id="appView" class="fixed inset-0" hidden>
+    <div id="map" class="absolute inset-0" data-learn="graph"></div>
+
+    <aside id="sheet" x-data="{ expanded: false, y: 0 }" :class="{ expanded }" @sheet.window="expanded = $event.detail === 'expand'"
+      class="sheet absolute z-[1000] inset-x-0 bottom-0 flex flex-col bg-surface rounded-t-3xl shadow-lift border-t border-line
+             md:inset-x-auto md:left-4 md:top-20 md:bottom-auto md:h-auto md:max-h-[calc(100dvh-6rem)] md:w-[380px] lg:w-[410px] md:rounded-3xl md:border">
+      <button class="md:hidden shrink-0 h-7 grid place-items-center touch-none" aria-label="Expand or collapse"
+        @pointerdown="y = $event.clientY" @pointerup="const d = $event.clientY - y; expanded = Math.abs(d) < 8 ? !expanded : d < 0">
+        <span class="w-11 h-1.5 rounded-full bg-line"></span>
+      </button>
+
+      <div id="flowCard" class="flex-1 overflow-y-auto overscroll-contain px-5 pb-6 md:pt-5">
+        <!-- 1. where to -->
+        <div class="step animate-rise" data-step="where">
+          <div class="flex items-baseline justify-between mb-4"><h2 class="text-2xl">Where to?</h2><span class="text-xs font-semibold text-faint">Step 1 of 3</span></div>
+          <div class="relative rounded-2xl border border-line p-1.5 bg-surface-2/60" data-learn="trie">
+            <span class="absolute left-[23px] top-[38px] bottom-[38px] border-l-2 border-dotted border-faint"></span>
+            <div class="flex items-center gap-3 pl-3">
+              <span class="w-3 h-3 rounded-full bg-brand ring-2 ring-night shrink-0"></span>
+              <div class="grow"><label for="pickupInput" class="sr-only">Pickup</label><input class="input !border-transparent !bg-transparent !ring-0" id="pickupInput" placeholder="Pickup, e.g. Saddar"></div>
+            </div>
+            <div class="h-px bg-line ml-10 mr-2"></div>
+            <div class="flex items-center gap-3 pl-3">
+              <span class="w-3 h-3 rounded-[3px] bg-night ring-2 ring-brand shrink-0"></span>
+              <div class="grow"><label for="dropInput" class="sr-only">Drop</label><input class="input !border-transparent !bg-transparent !ring-0" id="dropInput" placeholder="Drop, e.g. Clifton"></div>
             </div>
           </div>
+          <p class="hint mt-3 flex items-center gap-1.5"><i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i> You can also tap two areas on the map.</p>
+          <button class="btn primary block big mt-5" id="quoteBtn">See prices <i data-lucide="arrow-right"></i></button>
+        </div>
 
-          <!-- 2. choose ride and set your price -->
-          <div class="step" data-step="choose" hidden>
-            <div class="step-head"><button class="btn ghost icon-btn back" data-back="where" aria-label="Back">←</button><h2>Choose a ride</h2><span class="step-count">Step 2 of 3</span></div>
-            <div class="stack">
-              <p class="muted" id="routeText"></p>
-              <div class="choices" id="rideTypes">
-                <button class="choice" data-type="BIKE"><b>Bike</b><span data-fare="BIKE">–</span></button>
-                <button class="choice active" data-type="MINI"><b>Mini</b><span data-fare="MINI">–</span></button>
-                <button class="choice" data-type="AC"><b>AC Car</b><span data-fare="AC">–</span></button>
-              </div>
-              <div class="field">
-                <label for="fareInput">Your offer (Rs)</label>
-                <input class="input fare-input" id="fareInput" type="number" inputmode="numeric">
-                <span class="hint" id="fareHint"></span>
-              </div>
-              <p class="hint" id="surgeText"></p>
-              <button class="btn primary block big" id="requestBtn">Find a driver</button>
-            </div>
+        <!-- 2. choose ride and set your price -->
+        <div class="step animate-rise" data-step="choose" hidden>
+          <div class="flex items-center gap-2 mb-4">
+            <button class="btn ghost icon-btn -ml-2" data-back="where" aria-label="Back"><i data-lucide="arrow-left"></i></button>
+            <h2 class="text-2xl grow">Choose a ride</h2><span class="text-xs font-semibold text-faint">Step 2 of 3</span>
           </div>
-
-          <!-- 3a. searching: live bids from drivers -->
-          <div class="step" data-step="searching" hidden>
-            <div class="step-head"><h2>Finding a driver</h2><span class="step-count" id="searchTimer"></span></div>
-            <div class="stack">
-              <div class="status-block"><span class="pulse"></span><div><b id="searchStatus">Sent to nearby drivers</b><p class="muted small" id="searchDetail"></p></div></div>
-              <div><h3 style="margin-bottom:8px">Offers from drivers</h3><div class="bid-list" id="bidList"></div></div>
-              <div class="field"><label>Raise your offer</label>
-                <div class="chips" id="raiseChips"><button class="btn" data-raise="10">+10%</button><button class="btn" data-raise="20">+20%</button></div>
-              </div>
-              <button class="btn danger block" id="cancelSearchBtn">Cancel request</button>
-            </div>
+          <p class="text-sm text-muted flex items-center gap-2" id="routeText" data-learn="dijkstra"></p>
+          <div class="choices mt-4" id="rideTypes">
+            <button class="choice" data-type="BIKE"><i data-lucide="bike"></i><b>Bike</b><span data-fare="BIKE">–</span></button>
+            <button class="choice active" data-type="MINI"><i data-lucide="car"></i><b>Mini</b><span data-fare="MINI">–</span></button>
+            <button class="choice" data-type="AC"><i data-lucide="car-front"></i><b>AC Car</b><span data-fare="AC">–</span></button>
           </div>
-
-          <!-- 3b. expired -->
-          <div class="step" data-step="expired" hidden>
-            <div class="step-head"><h2>No drivers accepted</h2></div>
-            <div class="stack">
-              <p class="muted" id="expiredText">Nobody took your request in time. Raise your fare?</p>
-              <div class="row"><button class="btn primary grow" data-resend="10">Send again at +10%</button><button class="btn primary grow" data-resend="20">+20%</button></div>
-              <button class="btn ghost" data-back="where">Back</button>
+          <div class="mt-5 rounded-2xl bg-surface-2 p-4">
+            <label for="fareInput" class="label">Your offer</label>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-3xl font-extrabold text-muted">Rs</span>
+              <input class="w-full bg-transparent text-4xl font-extrabold outline-none" id="fareInput" type="number" inputmode="numeric">
             </div>
+            <p class="hint mt-1" id="fareHint"></p>
           </div>
+          <p class="mt-3 text-sm font-semibold text-warn flex items-center gap-1.5" id="surgeText" data-learn="bfs"></p>
+          <button class="btn primary block big mt-4" id="requestBtn">Find a driver</button>
+        </div>
 
-          <!-- 3c. live trip -->
-          <div class="step" data-step="live" hidden>
-            <div class="step-head"><h2 id="liveTitle">Driver on the way</h2><span class="step-count">Step 3 of 3</span></div>
-            <div class="stack">
-              <div class="status-block"><span class="pulse"></span><div><b id="liveStatus"></b><p class="muted small" id="liveDetail"></p></div></div>
-              <div class="person" id="driverBox">
-                <div class="avatar" id="driverInitials">?</div>
-                <div class="grow"><b id="driverName"></b><p class="muted small" id="driverMeta"></p></div>
-                <div style="text-align:right"><b id="etaText"></b><p class="muted small" id="etaLabel"></p></div>
-              </div>
-              <button class="btn" id="callBtn">Call driver</button>
-              <dl class="kv">
-                <dt>Route</dt><dd id="liveRoute"></dd>
-                <dt>Fare</dt><dd id="liveFare"></dd>
-              </dl>
-              <button class="btn danger block" id="cancelBtn">Cancel ride</button>
-            </div>
+        <!-- 3a. searching: live bids from drivers -->
+        <div class="step animate-rise" data-step="searching" hidden>
+          <div class="flex items-baseline justify-between mb-4"><h2 class="text-2xl">Finding a driver</h2><span class="badge amber tabular-nums" id="searchTimer"></span></div>
+          <div class="status-block" data-learn="nearby-heap"><span class="pulse"></span><div class="min-w-0"><b id="searchStatus">Sent to nearby drivers</b><p class="muted small" id="searchDetail"></p></div></div>
+          <div class="h-1.5 rounded-full bg-surface-2 mt-3 overflow-hidden"><div id="searchBar" class="h-full bg-brand transition-[width] duration-1000 ease-linear" style="width:100%"></div></div>
+          <h3 class="mt-5 mb-2 text-sm font-bold uppercase tracking-wide text-faint">Offers from drivers</h3>
+          <div class="flex flex-col gap-2.5" id="bidList" data-learn="bid-heap"></div>
+          <div class="mt-5">
+            <span class="label">Raise your offer</span>
+            <div class="chips mt-2" id="raiseChips"><button class="btn" data-raise="10"><i data-lucide="trending-up"></i>+10%</button><button class="btn" data-raise="20"><i data-lucide="trending-up"></i>+20%</button></div>
           </div>
+          <button class="btn danger block mt-5" id="cancelSearchBtn">Cancel request</button>
+        </div>
 
-          <!-- 4. rate -->
-          <div class="step" data-step="rate" hidden>
-            <div class="step-head"><h2>You have arrived</h2></div>
-            <div class="stack" style="text-align:center">
-              <p class="muted" id="rateText"></p>
-              <p class="big-number" id="rateFare"></p>
-              <p>How was your driver?</p>
-              <div class="stars" id="stars">
-                <button data-star="1" aria-label="1 star">★</button><button data-star="2" aria-label="2 stars">★</button><button data-star="3" aria-label="3 stars">★</button><button data-star="4" aria-label="4 stars">★</button><button data-star="5" aria-label="5 stars">★</button>
-              </div>
-              <button class="btn ghost" id="skipRateBtn">Skip</button>
-            </div>
+        <!-- 3b. expired -->
+        <div class="step animate-rise" data-step="expired" hidden>
+          <div class="w-14 h-14 rounded-2xl bg-warn-soft text-warn grid place-items-center mb-4"><i data-lucide="timer-off" class="w-7 h-7"></i></div>
+          <h2 class="text-2xl">No drivers accepted</h2>
+          <p class="muted mt-2" id="expiredText">Nobody took your request in time. Raise your fare?</p>
+          <div class="grid grid-cols-2 gap-2 mt-5"><button class="btn primary" data-resend="10">Send again +10%</button><button class="btn primary" data-resend="20">+20%</button></div>
+          <button class="btn ghost block mt-2" data-back="where">Back</button>
+        </div>
+
+        <!-- 3c. live trip -->
+        <div class="step animate-rise" data-step="live" hidden>
+          <div class="flex items-baseline justify-between mb-4"><h2 class="text-2xl" id="liveTitle">Driver on the way</h2><span class="text-xs font-semibold text-faint">Step 3 of 3</span></div>
+          <div class="status-block"><span class="pulse"></span><div><b id="liveStatus"></b><p class="muted small" id="liveDetail"></p></div></div>
+          <div class="flex items-center gap-3 mt-4" id="driverBox">
+            <div class="avatar" id="driverInitials">?</div>
+            <div class="grow"><b id="driverName"></b><p class="muted small" id="driverMeta"></p></div>
+            <div class="text-right"><b class="text-xl tabular-nums" id="etaText"></b><p class="muted small" id="etaLabel"></p></div>
           </div>
-
-          <!-- history -->
-          <div class="step" data-step="history" hidden>
-            <div class="step-head"><button class="btn ghost icon-btn back" data-back="where" aria-label="Back">←</button><h2>My rides</h2></div>
-            <div id="historyList"></div>
+          <dl class="kv mt-4 rounded-2xl bg-surface-2 p-4">
+            <dt>Route</dt><dd id="liveRoute"></dd>
+            <dt>Fare</dt><dd id="liveFare" class="text-lg"></dd>
+          </dl>
+          <div class="grid grid-cols-2 gap-2 mt-4">
+            <button class="btn" id="callBtn"><i data-lucide="phone"></i> Call</button>
+            <button class="btn danger" id="cancelBtn"><i data-lucide="x"></i> Cancel</button>
           </div>
         </div>
-        <div class="map" id="map"></div>
-      </div>
-    </section>
 
-    <details class="how"><summary>How this works</summary><p>Area search uses a Trie · Routes, distance and fares use the Graph with Dijkstra · Nearby drivers come from a Min-Heap by distance and their offers from a Min-Heap by price · Your ride history is a Linked List.</p></details>
-  </main>
+        <!-- 4. rate -->
+        <div class="step animate-rise text-center" data-step="rate" hidden>
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-brand text-brand-fg grid place-items-center"><i data-lucide="flag" class="w-7 h-7"></i></div>
+          <h2 class="text-2xl mt-4">You have arrived</h2>
+          <p class="muted mt-1" id="rateText"></p>
+          <p class="text-4xl font-extrabold mt-4" id="rateFare"></p>
+          <p class="mt-5 font-semibold">How was your driver?</p>
+          <div class="stars mt-2" id="stars">
+            <button data-star="1" aria-label="1 star">★</button><button data-star="2" aria-label="2 stars">★</button><button data-star="3" aria-label="3 stars">★</button><button data-star="4" aria-label="4 stars">★</button><button data-star="5" aria-label="5 stars">★</button>
+          </div>
+          <button class="btn ghost mt-3" id="skipRateBtn">Skip</button>
+        </div>
+
+        <!-- history -->
+        <div class="step animate-rise" data-step="history" hidden>
+          <div class="flex items-center gap-2 mb-3">
+            <button class="btn ghost icon-btn -ml-2" data-back="where" aria-label="Back"><i data-lucide="arrow-left"></i></button><h2 class="text-2xl">My rides</h2>
+          </div>
+          <div id="historyList" data-learn="linked-list"></div>
+        </div>
+      </div>
+    </aside>
+  </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="js/common/api.js"></script>

@@ -78,6 +78,7 @@ const UI = {
     el.setAttribute("role", "status");
     el.innerHTML = `<i data-lucide="${icons[kind] || icons.info}"></i><div><b>${UI.escape(title)}</b>${text ? `<span class="opacity-75">${UI.escape(text)}</span>` : ""}</div>`;
     box.appendChild(el);
+    while (box.children.length > 2) box.firstElementChild.remove();
     UI.icons(el);
     setTimeout(() => el.remove(), ms);
   },

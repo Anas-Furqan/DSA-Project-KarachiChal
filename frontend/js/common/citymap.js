@@ -1,4 +1,33 @@
 // citymap.js: Leaflet map that only draws. Every route comes from the C++ Dijkstra.
+// Tiles follow the light / dark theme; cars are SVG markers drawn per ride type.
+// Stadia's smooth styles need no key on localhost; if they refuse (e.g. opened from another
+// machine) the map falls back to plain OpenStreetMap, dimmed by CSS in dark mode.
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const TILES = {
+  light: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> ' + OSM_ATTRIBUTION },
+  dark: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png", attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> ' + OSM_ATTRIBUTION },
+  fallback: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "tiles-dim" },
+};
+
+const CAR_SHAPES = {
+  BIKE: '<rect class="body" x="11" y="4" width="8" height="22" rx="4"/><circle cx="15" cy="14" r="3.2" fill="#fff" opacity="0.9"/>',
+  MINI: '<rect class="body" x="8" y="4" width="14" height="22" rx="5"/><rect x="10" y="8" width="10" height="4.5" rx="1.5" fill="#fff" opacity="0.85"/>',
+  AC: '<rect class="body" x="7" y="2" width="16" height="26" rx="6"/><rect x="9.5" y="6.5" width="11" height="5" rx="1.5" fill="#fff" opacity="0.85"/><rect x="10" y="20" width="10" height="3" rx="1.2" fill="#fff" opacity="0.5"/>',
+};
+
+const PIN_HTML = {
+  pickup: '<svg class="pin" width="30" height="38" viewBox="0 0 30 38"><path d="M15 37s12-12.4 12-22A12 12 0 0 0 3 15c0 9.6 12 22 12 22z" fill="#c1f11d" stroke="#14170f" stroke-width="2"/><circle cx="15" cy="15" r="4.5" fill="#14170f"/></svg>',
+  drop: '<svg class="pin" width="30" height="38" viewBox="0 0 30 38"><path d="M15 37s12-12.4 12-22A12 12 0 0 0 3 15c0 9.6 12 22 12 22z" fill="#14170f" stroke="#fff" stroke-width="2"/><rect x="10.5" y="10.5" width="9" height="9" rx="1.5" fill="#c1f11d"/></svg>',
+};
+
+// space covered by the #sheet panel: on the left from 768px, at the bottom on phones
+function sheetCoverage() {
+  const sheet = document.getElementById("sheet");
+  if (!sheet || sheet.offsetParent === null) return { left: 0, bottom: 0 };
+  if (window.innerWidth >= 768) return { left: sheet.getBoundingClientRect().right, bottom: 0 };
+  return { left: 0, bottom: sheet.offsetHeight };
+}
+
 class CityMapView {
   constructor(elementId, mapData) {
     this.areas = mapData.areas;
@@ -10,14 +39,16 @@ class CityMapView {
     this.serverNow = 0;
     this.receivedAt = performance.now();
     this.onAreaClick = null;
+    this.pins = new Map();
+    this.tiles = null;
+    // pages with a side panel or bottom sheet return the space it covers, so fits stay visible
+    this.coverage = () => ({ left: 0, bottom: 0 });
 
-    this.map = L.map(elementId, { zoomSnap: 0.25, attributionControl: true });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 18,
-      className: "map-tiles",
-    }).addTo(this.map);
-    this.map.fitBounds(L.latLngBounds(this.areas.map((a) => [a.lat, a.lng])).pad(0.05));
+    this.map = L.map(elementId, { zoomSnap: 0.25, attributionControl: true, zoomControl: false });
+    L.control.zoom({ position: "topright" }).addTo(this.map);
+    this.setTiles();
+    window.addEventListener("kc-theme", () => this.setTiles());
+    this.fitAll();
 
     for (const r of this.roads) {
       const line = L.polyline([this.latLng(r.from), this.latLng(r.to)], { className: "road", interactive: false }).addTo(this.map);
@@ -32,6 +63,28 @@ class CityMapView {
     }
     this.setRoads(this.roads);
     requestAnimationFrame(() => this.frame());
+  }
+
+  setTiles() {
+    const dark = document.documentElement.classList.contains("dark");
+    const source = CityMapView.useFallback ? TILES.fallback : dark ? TILES.dark : TILES.light;
+    if (this.tiles) this.tiles.remove();
+    this.tiles = L.tileLayer(source.url, { attribution: source.attribution, className: source.className || "", maxZoom: 19 }).addTo(this.map);
+    this.tiles.bringToBack();
+    this.tiles.once("tileerror", () => {
+      if (CityMapView.useFallback) return;
+      CityMapView.useFallback = true;
+      this.setTiles();
+    });
+  }
+
+  fitOptions(maxZoom) {
+    const c = this.coverage();
+    return { paddingTopLeft: [c.left + 20, 70], paddingBottomRight: [20, c.bottom + 20], maxZoom };
+  }
+
+  fitAll() {
+    this.map.fitBounds(L.latLngBounds(this.areas.map((a) => [a.lat, a.lng])), this.fitOptions(14));
   }
 
   latLng(areaId) {
@@ -59,6 +112,19 @@ class CityMapView {
       dot.classList.toggle("pickup", id === pickup);
       dot.classList.toggle("drop", id === drop);
     }
+    this.setPin("pickup", pickup);
+    this.setPin("drop", drop);
+  }
+
+  setPin(kind, areaId) {
+    const old = this.pins.get(kind);
+    if (old && old.areaId === areaId) return;
+    if (old) old.marker.remove();
+    this.pins.delete(kind);
+    if (areaId === null || areaId === undefined || !this.areas[areaId]) return;
+    const icon = L.divIcon({ className: "", html: PIN_HTML[kind], iconSize: [30, 38], iconAnchor: [15, 37] });
+    const marker = L.marker(this.latLng(areaId), { icon, zIndexOffset: 900, interactive: false }).addTo(this.map);
+    this.pins.set(kind, { marker, areaId });
   }
 
   // kind is "preview", "trip" or "to-pickup"; one line per kind
@@ -68,8 +134,9 @@ class CityMapView {
     this.routes.delete(kind);
     if (!nodes || nodes.length < 2) return;
     const line = L.polyline(nodes.map((n) => this.latLng(n)), { className: "route " + kind, interactive: false }).addTo(this.map);
+    if (line.getElement()) line.getElement().setAttribute("data-learn", "dijkstra");
     this.routes.set(kind, line);
-    if (fit) this.map.fitBounds(line.getBounds().pad(0.3), { maxZoom: 14 });
+    if (fit) this.map.fitBounds(line.getBounds().pad(0.15), this.fitOptions(14));
   }
 
   clearRoutes() {
@@ -88,9 +155,9 @@ class CityMapView {
       if (!car) {
         const icon = L.divIcon({
           className: "car-icon",
-          html: '<svg class="car" viewBox="0 0 26 26"><rect class="body" x="8" y="4" width="10" height="18" rx="4"/><rect x="9.5" y="7" width="7" height="4" rx="1.2" fill="#fff" opacity="0.85"/></svg>',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
+          html: `<svg class="car" viewBox="0 0 30 30">${CAR_SHAPES[d.type] || CAR_SHAPES.MINI}</svg>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
         });
         const marker = L.marker([d.lat, d.lng], { icon, zIndexOffset: 1000, interactive: true }).addTo(this.map);
         marker.bindTooltip("", { direction: "top", offset: [0, -12], className: "car-tip" });

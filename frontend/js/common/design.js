@@ -68,7 +68,7 @@ tailwind.config = {
         ".btn.dark": { "@apply bg-night border-night text-white hover:opacity-90": {} },
         ".btn.danger": { "@apply bg-danger-soft border-transparent text-danger hover:brightness-95": {} },
         ".btn.ghost": { "@apply bg-transparent border-transparent hover:bg-surface-2": {} },
-        ".btn.block": { "@apply w-full": {} },
+        ".btn.block": { "@apply flex w-full": {} },
         ".btn.big": { "@apply py-4 text-base rounded-2xl": {} },
         ".btn.icon-btn": { "@apply w-10 h-10 p-0 rounded-xl": {} },
         ".btn.busy": { "@apply text-transparent pointer-events-none": {} },
@@ -142,7 +142,7 @@ tailwind.config = {
         ".reason-dialog": { "@apply w-[min(400px,92vw)]": {} },
         ".reason": { "@apply flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-brand-soft": {} },
 
-        ".toasts": { "@apply fixed z-[5000] right-4 bottom-4 left-4 sm:left-auto flex flex-col gap-2.5 items-stretch sm:items-end pointer-events-none": {} },
+        ".toasts": { "@apply fixed z-[5000] inset-x-4 top-20 sm:top-auto sm:bottom-4 sm:left-auto flex flex-col gap-2.5 items-stretch sm:items-end pointer-events-none": {} },
         ".toast": {
           "@apply pointer-events-auto flex gap-3 items-start w-full sm:w-[360px] px-4 py-3 rounded-2xl bg-night text-white shadow-lift text-sm animate-rise dark:ring-1 dark:ring-line": {},
           "& b": { "@apply block": {} },
