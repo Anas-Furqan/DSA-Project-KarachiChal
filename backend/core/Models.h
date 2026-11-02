@@ -18,7 +18,7 @@ const double MAX_FARE_MULTIPLIER = 2.0;
 const int DEFAULT_DEMO_SPEED = 10;
 
 enum class RideType { BIKE, MINI, AC };
-enum class DriverStatus { PENDING, REJECTED, OFFLINE, AVAILABLE, TO_PICKUP, AT_PICKUP, ON_TRIP };
+enum class DriverStatus { PENDING, REJECTED, SUSPENDED, OFFLINE, AVAILABLE, TO_PICKUP, AT_PICKUP, ON_TRIP };
 enum class RideStatus { SEARCHING, EXPIRED, ACCEPTED, DRIVER_ARRIVING, ARRIVED, ON_TRIP, COMPLETED, CANCELLED };
 enum class EventType { REQUEST_EXPIRE, BID_EXPIRE, REACHED_PICKUP, REACHED_DROP, DEMO_BID, DEMO_PICK };
 enum class Role { NONE, RIDER, DRIVER, ADMIN };
@@ -125,6 +125,19 @@ struct Ride {
     bool demoPickScheduled;
 };
 
+// what a driver fills in at signup, or the admin in Create / Edit
+struct DriverInfo {
+    string name;
+    string phone;
+    string password;
+    string vehicleType;
+    string plate;
+    int homeArea;
+    string cnic;
+    string vehicleModel;
+    string vehicleColor;
+};
+
 struct Rider {
     int id;
     string name;
@@ -134,6 +147,7 @@ struct Rider {
     double ratingSum;
     int ratingCount;
     int cancelCount;
+    bool blocked;
     bool isDemo;
     long long createdAt;
     LinkedList history;
@@ -147,6 +161,10 @@ struct Driver {
     RideType type;
     string plate;
     int homeArea;
+    string cnic;
+    string vehicleModel;
+    string vehicleColor;
+    string rejectReason;
     DriverStatus status;
     int areaId;
     double ratingSum;

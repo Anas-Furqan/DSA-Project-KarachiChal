@@ -63,7 +63,7 @@ public:
     OpResult startTrip(int driverId, DSTrace& trace);
     OpResult completeTrip(int driverId, DSTrace& trace);
     OpResult approveDriver(int driverId, DSTrace& trace);
-    OpResult rejectDriver(int driverId, DSTrace& trace);
+    OpResult rejectDriver(int driverId, string reason, DSTrace& trace);
     OpResult setTraffic(int from, int to, double factor, DSTrace& trace);
     OpResult setBlocked(int from, int to, bool blocked, DSTrace& trace);
     OpResult undoRoadChange(DSTrace& trace);
@@ -95,6 +95,8 @@ public:
     const HashTable& rideTable() const;
     const Stack& undoStack() const;
     TraceLog& log();
+    TraceLog& activity();
+    void recordActivity(string text);
 
 private:
     Accounts users;
@@ -102,6 +104,7 @@ private:
     MinHeap eventHeap;
     SurgeEngine surgeEngine;
     TraceLog traceLog;
+    TraceLog activityLog;
     Settings config;
     string dataFolder;
     double clock;

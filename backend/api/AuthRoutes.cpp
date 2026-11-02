@@ -18,28 +18,36 @@ void ApiServer::postRegisterRider(const Request& req, Response& res) {
     DSTrace trace;
     trace.add("HashTable", "find", "O(1) avg", "Is phone " + phone + " already registered?");
     OpResult r = sys.accounts().registerRider(name, phone, password, false);
-    if (r.ok) trace.add("HashTable", "insert", "O(1) avg", "New rider #" + to_string(r.id) + " saved by phone");
+    if (r.ok) {
+        trace.add("HashTable", "insert", "O(1) avg", "New rider #" + to_string(r.id) + " saved by phone");
+        sys.recordActivity(name + " joined as a rider");
+    }
     replyResult(res, r, trace, "rider");
 }
 
 void ApiServer::postRegisterDriver(const Request& req, Response& res) {
     json body;
-    string name;
-    string phone;
-    string password;
-    string type;
-    string plate;
-    int homeArea = 0;
+    DriverInfo info;
     if (!parseBody(req, res, body)) return;
-    if (!readString(body, "name", name, res) || !readString(body, "phone", phone, res) ||
-        !readString(body, "password", password, res) || !readString(body, "vehicleType", type, res) ||
-        !readString(body, "plate", plate, res) || !readInt(body, "homeArea", homeArea, res)) {
+    if (!readString(body, "password", info.password, res) || !readString(body, "cnic", info.cnic, res) ||
+        !readString(body, "vehicleModel", info.vehicleModel, res) || !readString(body, "vehicleColor", info.vehicleColor, res) ||
+        !readString(body, "name", info.name, res) || !readString(body, "phone", info.phone, res) ||
+        !readString(body, "vehicleType", info.vehicleType, res) || !readString(body, "plate", info.plate, res) ||
+        !readInt(body, "homeArea", info.homeArea, res)) {
+        return;
+    }
+    if (info.cnic.empty() || info.vehicleModel.empty() || info.vehicleColor.empty()) {
+        sendError(res, 400, "MISSING_FIELD", "ID number, vehicle model and color are required");
         return;
     }
     DSTrace trace;
-    trace.add("HashTable", "find", "O(1) avg", "Is phone " + phone + " or plate " + Accounts::normalizePlate(plate) + " taken?");
-    OpResult r = sys.accounts().registerDriver(name, phone, password, type, plate, homeArea, sys.map().areaCount(), false);
-    if (r.ok) trace.add("LinkedQueue", "enqueue", "O(1)", "Driver #" + to_string(r.id) + " waits for admin approval");
+    trace.add("HashTable", "find", "O(1) avg",
+              "Is phone " + info.phone + " or plate " + Accounts::normalizePlate(info.plate) + " taken?");
+    OpResult r = sys.accounts().createDriver(info, sys.map().areaCount(), false, false);
+    if (r.ok) {
+        trace.add("LinkedQueue", "enqueue", "O(1)", "Driver #" + to_string(r.id) + " waits for admin approval");
+        sys.recordActivity(info.name + " registered as a driver and waits for approval");
+    }
     replyResult(res, r, trace, "driver");
 }
 

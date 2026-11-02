@@ -63,6 +63,8 @@ OpResult RideSystem::requestRide(int riderId, int pickup, int drop, RideType typ
     trace.add("HashTable", "insert", "O(1) avg", rideTag(r->id) + " stored, rider offers Rs " + to_string(fare));
     startSearch(*r, trace);
     saveRides();
+    recordActivity(rider->name + " requested " + cityMap.areaName(pickup) + " → " + cityMap.areaName(drop) + " at Rs " +
+                   to_string(fare));
     return okResult(r->id, "Looking for drivers near you");
 }
 
@@ -294,6 +296,7 @@ OpResult RideSystem::acceptBid(int riderId, int driverId, DSTrace& trace) {
         if (other != NULL && other->id != d->id) users.notify(*other, rideTag(r->id) + ": ride taken by another driver");
     }
     users.notify(*d, "Your offer for " + rideTag(r->id) + " was accepted, drive to " + cityMap.areaName(r->pickup));
+    recordActivity(rider->name + " accepted " + d->name + " at Rs " + to_string(r->fare) + " (" + rideTag(r->id) + ")");
     d->status = DriverStatus::TO_PICKUP;
     d->rideId = r->id;
     PathResult toPickup = Dijkstra::shortestPath(cityMap.graph(), d->areaId, r->pickup, &trace);
@@ -315,6 +318,7 @@ void RideSystem::onRequestExpired(Ride& r, DSTrace& trace) {
     }
     closeSearch(r);
     finishRide(r, RideStatus::EXPIRED, "No driver accepted in time", Role::NONE, trace);
+    recordActivity(rideTag(r.id) + " expired with no accepted bid");
 }
 
 void RideSystem::onDemoBid(Ride& r, int driverId, DSTrace& trace) {
@@ -344,6 +348,7 @@ OpResult RideSystem::goOnline(int driverId, int area, DSTrace& trace) {
     if (d == NULL) return error;
     if (d->status == DriverStatus::PENDING) return errorResult(403, "NOT_APPROVED", "Your account is waiting for admin approval");
     if (d->status == DriverStatus::REJECTED) return errorResult(403, "REJECTED", "Your registration was rejected");
+    if (d->status == DriverStatus::SUSPENDED) return errorResult(403, "SUSPENDED", "Your account is suspended by the admin");
     if (!cityMap.isValidArea(area)) return errorResult(400, "INVALID_AREA", "Unknown area");
     if (d->status != DriverStatus::OFFLINE && d->status != DriverStatus::AVAILABLE) {
         return errorResult(409, "ON_RIDE", "Finish your current ride first");
@@ -365,6 +370,7 @@ OpResult RideSystem::goOffline(int driverId, DSTrace& trace) {
     if (d->status == DriverStatus::TO_PICKUP || d->status == DriverStatus::AT_PICKUP || d->status == DriverStatus::ON_TRIP) {
         return errorResult(409, "ON_RIDE", "You cannot go offline during a ride");
     }
+    if (d->status == DriverStatus::SUSPENDED) return okResult(d->id, "You are offline");
     d->status = DriverStatus::OFFLINE;
     trace.add("HashTable", "find", "O(1) avg", d->name + " is offline, his open bids are skipped from now on");
     return okResult(d->id, "You are offline");

@@ -274,7 +274,6 @@ void RideSystem::loadRides(string& log) {
             ok = false;
         }
         if (ok && (!cityMap.isValidArea(row["pickup"].get<int>()) || !cityMap.isValidArea(row["drop"].get<int>()))) ok = false;
-        if (ok && users.findRider(row["riderId"].get<int>()) == NULL) ok = false;
         if (!ok) {
             log += "rides.json: skipped record " + to_string(i) + " (missing or bad fields)\n";
             continue;
@@ -348,7 +347,8 @@ void RideSystem::loadRides(string& log) {
             changed = true;
         }
         addRide(r);
-        users.findRider(r->riderId)->history.pushFront(r->id);
+        Rider* rider = users.findRider(r->riderId);
+        if (rider != NULL) rider->history.pushFront(r->id);
         Driver* d = users.findDriver(r->driverId);
         if (d != NULL) d->history.pushFront(r->id);
     }
@@ -551,4 +551,15 @@ const HashTable& RideSystem::rideTable() const {
 
 TraceLog& RideSystem::log() {
     return traceLog;
+}
+
+TraceLog& RideSystem::activity() {
+    return activityLog;
+}
+
+// plain sentences for the admin dashboard feed, kept in the same ring buffer type as the trace log
+void RideSystem::recordActivity(string text) {
+    DSTrace entry;
+    entry.add("Activity", "", "", text);
+    activityLog.addAll(entry, "");
 }

@@ -102,6 +102,7 @@ OpResult RideSystem::completeTrip(int driverId, DSTrace& trace) {
     d->reachedTarget = false;
     finishRide(*r, RideStatus::COMPLETED, "", Role::NONE, trace);
     users.saveDrivers();
+    recordActivity(d->name + " completed " + rideTag(r->id) + ", Rs " + to_string(r->fare));
     addDriverToSearches(*d, trace);
     return okResult(r->id, "Trip completed, Rs " + to_string(r->fare) + " earned");
 }
@@ -142,6 +143,8 @@ void RideSystem::cancelWithReason(Ride& r, string reason, Role by, DSTrace& trac
     if (freeDriver && by != Role::DRIVER) users.notify(*d, rideTag(r.id) + " was cancelled: " + reason);
     finishRide(r, RideStatus::CANCELLED, reason, by, trace);
     if (freeDriver) releaseDriver(*d, trace);
+    string who = by == Role::NONE ? "the system" : "the " + roleName(by);
+    recordActivity(rideTag(r.id) + " cancelled by " + who + ": " + reason);
 }
 
 static OpResult checkReason(string reason) {
@@ -217,6 +220,6 @@ OpResult RideSystem::approveDriver(int driverId, DSTrace& trace) {
     return users.approveDriver(driverId, trace);
 }
 
-OpResult RideSystem::rejectDriver(int driverId, DSTrace& trace) {
-    return users.rejectDriver(driverId, trace);
+OpResult RideSystem::rejectDriver(int driverId, string reason, DSTrace& trace) {
+    return users.rejectDriver(driverId, reason, trace);
 }

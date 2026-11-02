@@ -50,6 +50,7 @@ OpResult RideSystem::applyRoadChange(int roadId, double factor, bool blocked, bo
     trace.add("Graph", blocked ? "blockEdge" : "setTraffic", "O(deg)", roadLabel(cityMap, road) + " is now " + state);
     onRoadChanged(roadId, trace);
     saveRoads();
+    recordActivity(string(remember ? "Road " : "Undo: road ") + roadLabel(cityMap, road) + " is now " + state);
     return okResult(roadId, roadLabel(cityMap, road) + " is now " + state);
 }
 

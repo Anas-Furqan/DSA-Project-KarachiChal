@@ -78,6 +78,18 @@ private:
     void postApproveDriver(const httplib::Request& req, httplib::Response& res);
     void postRejectDriver(const httplib::Request& req, httplib::Response& res);
     void getAdminDrivers(const httplib::Request& req, httplib::Response& res);
+    void getAdminDriver(const httplib::Request& req, httplib::Response& res);
+    void postCreateDriver(const httplib::Request& req, httplib::Response& res);
+    void postUpdateDriver(const httplib::Request& req, httplib::Response& res);
+    void postSuspendDriver(const httplib::Request& req, httplib::Response& res);
+    void postDeleteDriver(const httplib::Request& req, httplib::Response& res);
+    void getAdminRiders(const httplib::Request& req, httplib::Response& res);
+    void getAdminRider(const httplib::Request& req, httplib::Response& res);
+    void postUpdateRider(const httplib::Request& req, httplib::Response& res);
+    void postBlockRider(const httplib::Request& req, httplib::Response& res);
+    void postDeleteRider(const httplib::Request& req, httplib::Response& res);
+    void getAdminRide(const httplib::Request& req, httplib::Response& res);
+    void getActivity(const httplib::Request& req, httplib::Response& res);
     void getAdminRides(const httplib::Request& req, httplib::Response& res);
     void postAdminRoad(const httplib::Request& req, httplib::Response& res);
     void postAdminUndo(const httplib::Request& req, httplib::Response& res);

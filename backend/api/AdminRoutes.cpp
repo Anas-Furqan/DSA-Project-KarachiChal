@@ -10,28 +10,6 @@ using namespace std;
 
 const int MAX_LIST = 200;
 
-string lowerCase(string text) {
-    string out = "";
-    for (int i = 0; i < (int)text.size(); i++) {
-        char c = text[i];
-        if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
-        out += c;
-    }
-    return out;
-}
-
-bool readRatingParam(const Request& req, string key, double& out, Response& res) {
-    string text = paramOrEmpty(req, key);
-    if (text.empty()) return true;
-    char* end = NULL;
-    out = strtod(text.c_str(), &end);
-    if (end == text.c_str() || *end != '\0' || out < 0 || out > 5) {
-        sendError(res, 400, "INVALID_FIELD", "Query parameter '" + key + "' must be a rating between 0 and 5");
-        return false;
-    }
-    return true;
-}
-
 void ApiServer::getPendingDrivers(const Request& req, Response& res) {
     int adminId = 0;
     if (!authorize(req, res, Role::ADMIN, adminId)) return;
@@ -54,7 +32,9 @@ void ApiServer::postApproveDriver(const Request& req, Response& res) {
     int driverId = 0;
     if (!parseBody(req, res, body) || !readInt(body, "driverId", driverId, res)) return;
     DSTrace trace;
-    replyResult(res, sys.approveDriver(driverId, trace), trace, "admin");
+    OpResult r = sys.approveDriver(driverId, trace);
+    if (r.ok) sys.recordActivity(r.message);
+    replyResult(res, r, trace, "admin");
 }
 
 void ApiServer::postRejectDriver(const Request& req, Response& res) {
@@ -62,47 +42,12 @@ void ApiServer::postRejectDriver(const Request& req, Response& res) {
     if (!authorize(req, res, Role::ADMIN, adminId)) return;
     json body;
     int driverId = 0;
-    if (!parseBody(req, res, body) || !readInt(body, "driverId", driverId, res)) return;
+    string reason;
+    if (!parseBody(req, res, body) || !readInt(body, "driverId", driverId, res) || !readString(body, "reason", reason, res)) return;
     DSTrace trace;
-    replyResult(res, sys.rejectDriver(driverId, trace), trace, "admin");
-}
-
-// with minRating / maxRating the AVL range query does the filtering, otherwise every driver is listed
-void ApiServer::getAdminDrivers(const Request& req, Response& res) {
-    int adminId = 0;
-    if (!authorize(req, res, Role::ADMIN, adminId)) return;
-    double minRating = -1;
-    double maxRating = -1;
-    if (!readRatingParam(req, "minRating", minRating, res) || !readRatingParam(req, "maxRating", maxRating, res)) return;
-    string search = lowerCase(paramOrEmpty(req, "q"));
-    const Accounts& accounts = sys.accounts();
-    DSTrace trace;
-    json list = json::array();
-    if (minRating >= 0 || maxRating >= 0) {
-        if (minRating < 0) minRating = 0;
-        if (maxRating < 0) maxRating = 5;
-        int ratings[MAX_LIST];
-        int ids[MAX_LIST];
-        int found = accounts.leaderboard().rangeQuery((int)round(minRating * 100), (int)round(maxRating * 100), ratings, ids, MAX_LIST);
-        trace.add("AVLTree", "rangeQuery", "O(log n + k)",
-                  to_string(found) + " drivers rated " + DSTrace::num(minRating, 1) + " to " + DSTrace::num(maxRating, 1));
-        for (int i = 0; i < found; i++) {
-            Driver* d = accounts.findDriver(ids[i]);
-            if (d == NULL) continue;
-            string text = lowerCase(d->name + " " + d->phone + " " + d->plate);
-            if (search.empty() || text.find(search) != string::npos) list.push_back(driverProfileJson(*d, sys));
-        }
-    } else {
-        for (int i = 0; i < accounts.driverCount() && (int)list.size() < MAX_LIST; i++) {
-            Driver* d = accounts.driverAt(i);
-            string text = lowerCase(d->name + " " + d->phone + " " + d->plate);
-            if (search.empty() || text.find(search) != string::npos) list.push_back(driverProfileJson(*d, sys));
-        }
-        trace.add("HashTable", "scan", "O(n)", to_string(list.size()) + " drivers listed");
-    }
-    json data;
-    data["drivers"] = list;
-    reply(res, data, trace, "admin");
+    OpResult r = sys.rejectDriver(driverId, reason, trace);
+    if (r.ok) sys.recordActivity(r.message + ": " + reason);
+    replyResult(res, r, trace, "admin");
 }
 
 void ApiServer::getAdminRides(const Request& req, Response& res) {

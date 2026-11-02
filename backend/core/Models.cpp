@@ -31,12 +31,12 @@ bool parseRideType(string text, RideType& out) {
 }
 
 string driverStatusName(DriverStatus s) {
-    string names[7] = {"PENDING", "REJECTED", "OFFLINE", "AVAILABLE", "TO_PICKUP", "AT_PICKUP", "ON_TRIP"};
+    string names[8] = {"PENDING", "REJECTED", "SUSPENDED", "OFFLINE", "AVAILABLE", "TO_PICKUP", "AT_PICKUP", "ON_TRIP"};
     return names[(int)s];
 }
 
 bool parseDriverStatus(string text, DriverStatus& out) {
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
         if (text == driverStatusName((DriverStatus)i)) {
             out = (DriverStatus)i;
             return true;

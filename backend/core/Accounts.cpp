@@ -161,7 +161,8 @@ void Accounts::addDriverRecord(Driver* d) {
     if (d->ratingCount > 0) ratings.insert(d->rating, d->id);
 }
 
-OpResult Accounts::checkCommonFields(string name, string phone, string password) {
+// ownKey is the phone table value of the account being edited (rider id, or minus the driver id), 0 when new
+OpResult Accounts::checkCommonFields(string name, string phone, string password, int ownKey, bool passwordRequired) {
     string cleanName = CityMap::normalize(name);
     if (cleanName.empty()) return errorResult(400, "MISSING_FIELD", "Name is required");
     if ((int)name.size() > MAX_NAME_LENGTH) return errorResult(400, "INVALID_NAME", "Name must be at most 40 characters");
@@ -175,17 +176,20 @@ OpResult Accounts::checkCommonFields(string name, string phone, string password)
     if (!onlyDigits || digits < 10 || digits > 13) {
         return errorResult(400, "INVALID_PHONE", "Phone must be 10 to 13 digits, e.g. 03001234567");
     }
-    if (password.empty()) return errorResult(400, "MISSING_FIELD", "Password is required");
-    if ((int)password.size() < MIN_PASSWORD_LENGTH) {
+    if (password.empty() && passwordRequired) return errorResult(400, "MISSING_FIELD", "Password is required");
+    if (!password.empty() && (int)password.size() < MIN_PASSWORD_LENGTH) {
         return errorResult(400, "SHORT_PASSWORD", "Password must be at least 6 characters");
     }
     if (password.size() > 64) return errorResult(400, "INVALID_PASSWORD", "Password must be at most 64 characters");
-    if (phoneIndex.contains(phone)) return errorResult(409, "DUPLICATE_PHONE", "This phone number is already registered");
+    int owner = 0;
+    if (phoneIndex.find(phone, owner) && (ownKey == 0 || owner != ownKey)) {
+        return errorResult(409, "DUPLICATE_PHONE", "This phone number is already registered");
+    }
     return okResult(0, "");
 }
 
 OpResult Accounts::registerRider(string name, string phone, string password, bool isDemo) {
-    OpResult check = checkCommonFields(name, phone, password);
+    OpResult check = checkCommonFields(name, phone, password, 0, true);
     if (!check.ok) return check;
     Rider* r = new Rider;
     r->id = nextRiderId;
@@ -196,6 +200,7 @@ OpResult Accounts::registerRider(string name, string phone, string password, boo
     r->ratingSum = 0;
     r->ratingCount = 0;
     r->cancelCount = 0;
+    r->blocked = false;
     r->isDemo = isDemo;
     r->createdAt = epochSeconds();
     addRiderRecord(r);
@@ -203,33 +208,66 @@ OpResult Accounts::registerRider(string name, string phone, string password, boo
     return okResult(r->id, "Rider registered");
 }
 
-OpResult Accounts::registerDriver(string name, string phone, string password, string typeText, string plate,
-                                  int homeArea, int areaCount, bool isDemo) {
-    OpResult check = checkCommonFields(name, phone, password);
+// checks every driver field; excludeId is the driver being edited (0 when creating)
+OpResult Accounts::checkDriverInfo(const DriverInfo& info, int areaCount, int excludeId, bool passwordRequired, RideType& type,
+                                   string& plate, string& cnic) {
+    OpResult check = checkCommonFields(info.name, info.phone, info.password, -excludeId, passwordRequired);
     if (!check.ok) return check;
-    RideType type;
-    if (!parseRideType(typeText, type)) return errorResult(400, "INVALID_RIDE_TYPE", "Vehicle type must be BIKE, MINI or AC");
-    string cleanPlate = normalizePlate(plate);
-    if (cleanPlate.empty()) return errorResult(400, "MISSING_FIELD", "Plate number is required");
-    bool plateOk = cleanPlate.size() >= 3 && cleanPlate.size() <= 10;
-    for (int i = 0; i < (int)cleanPlate.size(); i++) {
-        char c = cleanPlate[i];
+    if (!parseRideType(info.vehicleType, type)) return errorResult(400, "INVALID_RIDE_TYPE", "Vehicle type must be BIKE, MINI or AC");
+    plate = normalizePlate(info.plate);
+    if (plate.empty()) return errorResult(400, "MISSING_FIELD", "Plate number is required");
+    bool plateOk = plate.size() >= 3 && plate.size() <= 10;
+    for (int i = 0; i < (int)plate.size(); i++) {
+        char c = plate[i];
         if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) plateOk = false;
     }
     if (!plateOk) return errorResult(400, "INVALID_PLATE", "Plate must be 3 to 10 letters or digits, e.g. KHI-1234");
-    if (plateIndex.contains(cleanPlate)) return errorResult(409, "DUPLICATE_PLATE", "This plate number is already registered");
-    if (homeArea < 0 || homeArea >= areaCount) return errorResult(400, "INVALID_AREA", "Unknown home area");
+    int owner = 0;
+    if (plateIndex.find(plate, owner) && owner != excludeId) {
+        return errorResult(409, "DUPLICATE_PLATE", "This plate number is already registered");
+    }
+    if (info.homeArea < 0 || info.homeArea >= areaCount) return errorResult(400, "INVALID_AREA", "Unknown home area");
+    cnic = "";
+    if (!info.cnic.empty()) {
+        string digits = "";
+        for (int i = 0; i < (int)info.cnic.size(); i++) {
+            char c = info.cnic[i];
+            if (c >= '0' && c <= '9') {
+                digits += c;
+            } else if (c != '-' && c != ' ') {
+                digits = "bad";
+                break;
+            }
+        }
+        if (digits.size() != 13) return errorResult(400, "INVALID_CNIC", "ID number must have 13 digits, e.g. 42101-1234567-1");
+        cnic = digits.substr(0, 5) + "-" + digits.substr(5, 7) + "-" + digits.substr(12, 1);
+    }
+    if (info.vehicleModel.size() > 30 || info.vehicleColor.size() > 30) {
+        return errorResult(400, "INVALID_FIELD", "Vehicle model and color must be at most 30 characters");
+    }
+    return okResult(0, "");
+}
 
+OpResult Accounts::createDriver(const DriverInfo& info, int areaCount, bool isDemo, bool approved) {
+    RideType type;
+    string plate;
+    string cnic;
+    OpResult check = checkDriverInfo(info, areaCount, 0, true, type, plate, cnic);
+    if (!check.ok) return check;
     Driver* d = new Driver;
     d->id = nextDriverId;
-    d->name = name;
-    d->phone = phone;
-    d->passwordHash = hashPassword(phone, password);
+    d->name = info.name;
+    d->phone = info.phone;
+    d->passwordHash = hashPassword(info.phone, info.password);
     d->type = type;
-    d->plate = cleanPlate;
-    d->homeArea = homeArea;
-    d->status = DriverStatus::PENDING;
-    d->areaId = homeArea;
+    d->plate = plate;
+    d->homeArea = info.homeArea;
+    d->cnic = cnic;
+    d->vehicleModel = info.vehicleModel;
+    d->vehicleColor = info.vehicleColor;
+    d->rejectReason = "";
+    d->status = approved ? DriverStatus::OFFLINE : DriverStatus::PENDING;
+    d->areaId = info.homeArea;
     d->ratingSum = 0;
     d->ratingCount = 0;
     d->rating = 0;
@@ -243,7 +281,143 @@ OpResult Accounts::registerDriver(string name, string phone, string password, st
     d->createdAt = epochSeconds();
     addDriverRecord(d);
     saveDrivers();
+    if (approved) return okResult(d->id, "Driver created and approved");
     return okResult(d->id, "Driver registered, waiting for admin approval");
+}
+
+OpResult Accounts::registerDriver(string name, string phone, string password, string typeText, string plate, int homeArea,
+                                  int areaCount, bool isDemo) {
+    DriverInfo info;
+    info.name = name;
+    info.phone = phone;
+    info.password = password;
+    info.vehicleType = typeText;
+    info.plate = plate;
+    info.homeArea = homeArea;
+    return createDriver(info, areaCount, isDemo, false);
+}
+
+// the password hash is salted with the phone, so a new phone needs a new password
+OpResult Accounts::updateDriver(int driverId, const DriverInfo& info, int areaCount) {
+    Driver* d = findDriver(driverId);
+    if (d == NULL) return errorResult(404, "DRIVER_NOT_FOUND", "No driver with id " + to_string(driverId));
+    if (info.phone != d->phone && info.password.empty()) {
+        return errorResult(400, "PASSWORD_REQUIRED", "Set a new password when changing the phone number");
+    }
+    RideType type;
+    string plate;
+    string cnic;
+    OpResult check = checkDriverInfo(info, areaCount, driverId, false, type, plate, cnic);
+    if (!check.ok) return check;
+    if (type != d->type && d->rideId != -1) return errorResult(409, "ON_TRIP", "Vehicle type can't change during a ride");
+    phoneIndex.erase(d->phone);
+    phoneIndex.insert(info.phone, -driverId);
+    plateIndex.erase(d->plate);
+    plateIndex.insert(plate, driverId);
+    d->name = info.name;
+    d->phone = info.phone;
+    if (!info.password.empty()) d->passwordHash = hashPassword(info.phone, info.password);
+    d->type = type;
+    d->plate = plate;
+    d->homeArea = info.homeArea;
+    d->cnic = cnic;
+    d->vehicleModel = info.vehicleModel;
+    d->vehicleColor = info.vehicleColor;
+    saveDrivers();
+    return okResult(driverId, d->name + " updated");
+}
+
+static bool onRide(const Driver& d) {
+    return d.status == DriverStatus::TO_PICKUP || d.status == DriverStatus::AT_PICKUP || d.status == DriverStatus::ON_TRIP;
+}
+
+// a suspended driver is forced offline; his open bids are skipped from then on (lazy deletion)
+OpResult Accounts::setSuspended(int driverId, bool suspended) {
+    Driver* d = findDriver(driverId);
+    if (d == NULL) return errorResult(404, "DRIVER_NOT_FOUND", "No driver with id " + to_string(driverId));
+    if (suspended) {
+        if (d->status == DriverStatus::PENDING || d->status == DriverStatus::REJECTED) {
+            return errorResult(409, "NOT_APPROVED", d->name + " is not an approved driver");
+        }
+        if (onRide(*d)) return errorResult(409, "ON_TRIP", d->name + " is on a trip, try again after it ends");
+        if (d->status == DriverStatus::SUSPENDED) return okResult(driverId, d->name + " is already suspended");
+        d->status = DriverStatus::SUSPENDED;
+        notify(*d, "Your account was suspended by the admin.");
+    } else {
+        if (d->status != DriverStatus::SUSPENDED) return errorResult(409, "NOT_SUSPENDED", d->name + " is not suspended");
+        d->status = DriverStatus::OFFLINE;
+        notify(*d, "Your account is active again. You can go online.");
+    }
+    saveDrivers();
+    return okResult(driverId, d->name + (suspended ? " suspended" : " is active again"));
+}
+
+// O(1): the last driver moves into the free slot and his hash entry is updated
+OpResult Accounts::deleteDriver(int driverId, DSTrace& trace) {
+    int slot = -1;
+    if (!driverIndex.find(driverId, slot)) return errorResult(404, "DRIVER_NOT_FOUND", "No driver with id " + to_string(driverId));
+    Driver* d = drivers[slot];
+    if (onRide(*d)) return errorResult(409, "ON_TRIP", d->name + " is on an active trip and can't be deleted");
+    string name = d->name;
+    phoneIndex.erase(d->phone);
+    plateIndex.erase(d->plate);
+    driverIndex.erase(driverId);
+    pending.removeById(driverId);
+    if (d->ratingCount > 0) ratings.remove(d->rating, d->id);
+    numDrivers--;
+    if (slot != numDrivers) {
+        drivers[slot] = drivers[numDrivers];
+        driverIndex.insert(drivers[slot]->id, slot);
+    }
+    delete d;
+    trace.add("HashTable", "erase", "O(1) avg", name + " removed from the id, phone and plate tables");
+    saveDrivers();
+    return okResult(driverId, name + " deleted");
+}
+
+OpResult Accounts::updateRider(int riderId, string name, string phone, string password) {
+    Rider* r = findRider(riderId);
+    if (r == NULL) return errorResult(404, "RIDER_NOT_FOUND", "No rider with id " + to_string(riderId));
+    if (phone != r->phone && password.empty()) {
+        return errorResult(400, "PASSWORD_REQUIRED", "Set a new password when changing the phone number");
+    }
+    OpResult check = checkCommonFields(name, phone, password, riderId, false);
+    if (!check.ok) return check;
+    phoneIndex.erase(r->phone);
+    phoneIndex.insert(phone, riderId);
+    r->name = name;
+    r->phone = phone;
+    if (!password.empty()) r->passwordHash = hashPassword(phone, password);
+    saveRiders();
+    return okResult(riderId, r->name + " updated");
+}
+
+OpResult Accounts::setRiderBlocked(int riderId, bool blocked) {
+    Rider* r = findRider(riderId);
+    if (r == NULL) return errorResult(404, "RIDER_NOT_FOUND", "No rider with id " + to_string(riderId));
+    if (blocked && r->activeRideId != -1) return errorResult(409, "ACTIVE_RIDE", r->name + " has an active ride, try again after it ends");
+    r->blocked = blocked;
+    saveRiders();
+    return okResult(riderId, r->name + (blocked ? " blocked" : " unblocked"));
+}
+
+OpResult Accounts::deleteRider(int riderId, DSTrace& trace) {
+    int slot = -1;
+    if (!riderIndex.find(riderId, slot)) return errorResult(404, "RIDER_NOT_FOUND", "No rider with id " + to_string(riderId));
+    Rider* r = riders[slot];
+    if (r->activeRideId != -1) return errorResult(409, "ACTIVE_RIDE", r->name + " has an active ride and can't be deleted");
+    string name = r->name;
+    phoneIndex.erase(r->phone);
+    riderIndex.erase(riderId);
+    numRiders--;
+    if (slot != numRiders) {
+        riders[slot] = riders[numRiders];
+        riderIndex.insert(riders[slot]->id, slot);
+    }
+    delete r;
+    trace.add("HashTable", "erase", "O(1) avg", name + " removed from the id and phone tables");
+    saveRiders();
+    return okResult(riderId, name + " deleted");
 }
 
 OpResult Accounts::login(string phone, string password, string& token, Role& role, int& userId) {
@@ -257,6 +431,7 @@ OpResult Accounts::login(string phone, string password, string& token, Role& rol
         if (!phoneIndex.find(phone, key)) return errorResult(401, "INVALID_LOGIN", "Wrong phone number or password");
         string stored = key > 0 ? findRider(key)->passwordHash : findDriver(-key)->passwordHash;
         if (stored != hashPassword(phone, password)) return errorResult(401, "INVALID_LOGIN", "Wrong phone number or password");
+        if (key > 0 && findRider(key)->blocked) return errorResult(403, "BLOCKED", "Your account has been blocked by the admin");
         role = key > 0 ? Role::RIDER : Role::DRIVER;
         userId = key > 0 ? key : -key;
     }
@@ -279,10 +454,17 @@ SessionCheck Accounts::checkSession(string token, Role& role, int& userId) {
         logout(token);
         return SessionCheck::EXPIRED;
     }
-    sessionSeen.insert(token, now);
     role = Role::RIDER;
     if (token[0] == 'D') role = Role::DRIVER;
     if (token[0] == 'A') role = Role::ADMIN;
+    // a deleted or blocked account loses its sessions
+    bool gone = (role == Role::RIDER && (findRider(id) == NULL || findRider(id)->blocked)) ||
+                (role == Role::DRIVER && findDriver(id) == NULL);
+    if (gone) {
+        logout(token);
+        return SessionCheck::MISSING;
+    }
+    sessionSeen.insert(token, now);
     userId = id;
     return SessionCheck::OK;
 }
@@ -302,17 +484,24 @@ OpResult Accounts::approveDriver(int driverId, DSTrace& trace) {
     return okResult(driverId, d->name + " approved");
 }
 
-OpResult Accounts::rejectDriver(int driverId, DSTrace& trace) {
+OpResult Accounts::rejectDriver(int driverId, string reason, DSTrace& trace) {
     Driver* d = findDriver(driverId);
     trace.add("HashTable", "find", "O(1) avg", "driver #" + to_string(driverId) + (d != NULL ? " found" : " not found"));
     if (d == NULL) return errorResult(404, "DRIVER_NOT_FOUND", "No driver with id " + to_string(driverId));
     if (d->status != DriverStatus::PENDING) {
         return errorResult(409, "NOT_PENDING", d->name + " is not waiting for approval (" + driverStatusName(d->status) + ")");
     }
+    bool blank = true;
+    for (int i = 0; i < (int)reason.size(); i++) {
+        if (reason[i] != ' ') blank = false;
+    }
+    if (blank) return errorResult(400, "MISSING_FIELD", "Please give a reason");
+    if (reason.size() > 120) return errorResult(400, "INVALID_REASON", "Reason is too long");
     pending.removeById(driverId);
     trace.add("LinkedQueue", "removeById", "O(n)", d->name + " left the approval queue");
     d->status = DriverStatus::REJECTED;
-    notify(*d, "Your registration was rejected by the admin.");
+    d->rejectReason = reason;
+    notify(*d, "Your registration was rejected: " + reason);
     saveDrivers();
     return okResult(driverId, d->name + " rejected");
 }
@@ -372,6 +561,7 @@ void Accounts::saveRiders() {
         row["ratingSum"] = r->ratingSum;
         row["ratingCount"] = r->ratingCount;
         row["cancelCount"] = r->cancelCount;
+        row["blocked"] = r->blocked;
         row["isDemo"] = r->isDemo;
         row["createdAt"] = r->createdAt;
         list.push_back(row);
@@ -385,7 +575,9 @@ void Accounts::saveDrivers() {
     for (int i = 0; i < numDrivers; i++) {
         Driver* d = drivers[i];
         DriverStatus saved = d->status;
-        if (saved != DriverStatus::PENDING && saved != DriverStatus::REJECTED) saved = DriverStatus::OFFLINE;
+        if (saved != DriverStatus::PENDING && saved != DriverStatus::REJECTED && saved != DriverStatus::SUSPENDED) {
+            saved = DriverStatus::OFFLINE;
+        }
         json row;
         row["id"] = d->id;
         row["name"] = d->name;
@@ -394,6 +586,10 @@ void Accounts::saveDrivers() {
         row["type"] = rideTypeName(d->type);
         row["plate"] = d->plate;
         row["homeArea"] = d->homeArea;
+        row["cnic"] = d->cnic;
+        row["vehicleModel"] = d->vehicleModel;
+        row["vehicleColor"] = d->vehicleColor;
+        row["rejectReason"] = d->rejectReason;
         row["status"] = driverStatusName(saved);
         row["ratingSum"] = d->ratingSum;
         row["ratingCount"] = d->ratingCount;
@@ -441,6 +637,7 @@ void Accounts::loadRiders(string& log) {
         r->ratingCount = row.contains("ratingCount") && row["ratingCount"].is_number_integer() ? row["ratingCount"].get<int>() : 0;
         if (r->ratingCount < 0) r->ratingCount = 0;
         r->cancelCount = row.contains("cancelCount") && row["cancelCount"].is_number_integer() ? row["cancelCount"].get<int>() : 0;
+        r->blocked = row.contains("blocked") && row["blocked"].is_boolean() && row["blocked"].get<bool>();
         r->isDemo = row.contains("isDemo") && row["isDemo"].is_boolean() && row["isDemo"].get<bool>();
         r->createdAt = row.contains("createdAt") && row["createdAt"].is_number_integer() ? row["createdAt"].get<long long>() : 0;
         addRiderRecord(r);
@@ -483,7 +680,13 @@ void Accounts::loadDrivers(string& log) {
         d->type = type;
         d->plate = plate;
         d->homeArea = row["homeArea"].get<int>();
-        if (status != DriverStatus::PENDING && status != DriverStatus::REJECTED) status = DriverStatus::OFFLINE;
+        d->cnic = row.contains("cnic") && row["cnic"].is_string() ? row["cnic"].get<string>() : "";
+        d->vehicleModel = row.contains("vehicleModel") && row["vehicleModel"].is_string() ? row["vehicleModel"].get<string>() : "";
+        d->vehicleColor = row.contains("vehicleColor") && row["vehicleColor"].is_string() ? row["vehicleColor"].get<string>() : "";
+        d->rejectReason = row.contains("rejectReason") && row["rejectReason"].is_string() ? row["rejectReason"].get<string>() : "";
+        if (status != DriverStatus::PENDING && status != DriverStatus::REJECTED && status != DriverStatus::SUSPENDED) {
+            status = DriverStatus::OFFLINE;
+        }
         d->status = status;
         d->areaId = d->homeArea;
         d->ratingSum = row.contains("ratingSum") && row["ratingSum"].is_number() ? row["ratingSum"].get<double>() : 0;

@@ -1040,7 +1040,9 @@ void testAccountsApprovalQueue() {
     CHECK(a.findDriver(omar)->status == DriverStatus::OFFLINE);
     CHECK(a.findDriver(omar)->notifications.size() == 1);
     CHECK(a.approveDriver(omar, trace).code == "NOT_PENDING");
-    CHECK(a.rejectDriver(bilal, trace).ok && a.findDriver(bilal)->status == DriverStatus::REJECTED);
+    CHECK(a.rejectDriver(bilal, " ", trace).code == "MISSING_FIELD");
+    CHECK(a.rejectDriver(bilal, "Plate photo unclear", trace).ok && a.findDriver(bilal)->status == DriverStatus::REJECTED);
+    CHECK(a.findDriver(bilal)->rejectReason == "Plate photo unclear");
     CHECK(a.approveDriver(bilal, trace).code == "NOT_PENDING");
     CHECK(a.approveDriver(99, trace).httpStatus == 404);
     CHECK(a.pendingDrivers().size() == 1);
@@ -1411,7 +1413,7 @@ void testDriverOnlineRules() {
     Flow f(true);
     int pending = f.sys->accounts().registerDriver("New", "03009990001", "secret1", "MINI", "NEW1", 0, 6, false).id;
     CHECK(f.sys->goOnline(pending, 0, f.trace).code == "NOT_APPROVED");
-    f.sys->rejectDriver(pending, f.trace);
+    f.sys->rejectDriver(pending, "Documents missing", f.trace);
     CHECK(f.sys->goOnline(pending, 0, f.trace).code == "REJECTED");
     int rider = f.addRider("Ali");
     int driverId = 0;
@@ -1620,6 +1622,118 @@ void testSettingsSavedAndValidated() {
     CHECK(h.sys->settings().minFarePercent == MIN_FARE_PERCENT);
 }
 
+DriverInfo sampleDriver(string name, string phone, string plate) {
+    DriverInfo info;
+    info.name = name;
+    info.phone = phone;
+    info.password = "driver1";
+    info.vehicleType = "MINI";
+    info.plate = plate;
+    info.homeArea = 2;
+    info.cnic = "4210112345671";
+    info.vehicleModel = "Suzuki Alto";
+    info.vehicleColor = "White";
+    return info;
+}
+
+void testAdminCreateAndEditDriver() {
+    resetAccountFiles("build/acc_");
+    Accounts a;
+    a.setDataFolder("build/acc_");
+    OpResult made = a.createDriver(sampleDriver("Bilal", "03111111111", "KHI1"), 30, false, true);
+    CHECK(made.ok && a.findDriver(made.id)->status == DriverStatus::OFFLINE);
+    CHECK(a.findDriver(made.id)->cnic == "42101-1234567-1" && a.pendingDrivers().isEmpty());
+    int omar = a.createDriver(sampleDriver("Omar", "03122222222", "KHI2"), 30, false, true).id;
+    DriverInfo bad = sampleDriver("Bilal", "03133333333", "KHI3");
+    bad.cnic = "42101-123";
+    CHECK(a.createDriver(bad, 30, false, true).code == "INVALID_CNIC");
+    DriverInfo edit = sampleDriver("Bilal Ahmed", "03111111111", "KHI2");
+    edit.password = "";
+    CHECK(a.updateDriver(made.id, edit, 30).code == "DUPLICATE_PLATE");
+    edit.plate = "KHI1";
+    edit.phone = "03122222222";
+    edit.password = "newpass1";
+    CHECK(a.updateDriver(made.id, edit, 30).code == "DUPLICATE_PHONE");
+    edit.phone = "03155555555";
+    edit.password = "";
+    CHECK(a.updateDriver(made.id, edit, 30).code == "PASSWORD_REQUIRED");
+    edit.password = "newpass1";
+    edit.plate = "khi 77";
+    CHECK(a.updateDriver(made.id, edit, 30).ok);
+    CHECK(a.findDriver(made.id)->name == "Bilal Ahmed" && a.findDriver(made.id)->plate == "KHI77");
+    CHECK(a.createDriver(sampleDriver("Usman", "03111111111", "KHI1"), 30, false, true).ok);
+    string token;
+    Role role = Role::NONE;
+    int id = 0;
+    CHECK(a.login("03155555555", "newpass1", token, role, id).ok && id == made.id);
+    CHECK(a.updateDriver(99, edit, 30).httpStatus == 404 && omar > 0);
+}
+
+void testAdminSuspendDriver() {
+    Flow f(true);
+    int driverId = f.addDriver("Bilal", "MINI", 1);
+    CHECK(f.sys->accounts().setSuspended(driverId, true).ok);
+    CHECK(f.driver(driverId)->status == DriverStatus::SUSPENDED);
+    CHECK(f.sys->goOnline(driverId, 1, f.trace).code == "SUSPENDED");
+    CHECK(f.sys->accounts().setSuspended(driverId, false).ok && f.driver(driverId)->status == DriverStatus::OFFLINE);
+    CHECK(f.sys->accounts().setSuspended(driverId, false).code == "NOT_SUSPENDED");
+    CHECK(f.sys->goOnline(driverId, 1, f.trace).ok);
+    int pendingId = f.sys->accounts().registerDriver("Omar", f.nextPhone(), "secret1", "AC", "KHI900", 0, 6, false).id;
+    CHECK(f.sys->accounts().setSuspended(pendingId, true).code == "NOT_APPROVED");
+    int rider = f.addRider("Ali");
+    int busy = 0;
+    acceptedRide(f, rider, 2, busy);
+    CHECK(f.sys->accounts().setSuspended(busy, true).code == "ON_TRIP");
+}
+
+void testAdminDeleteDriver() {
+    Flow f(true);
+    int rider = f.addRider("Ali");
+    int busy = 0;
+    acceptedRide(f, rider, 2, busy);
+    DSTrace trace;
+    CHECK(f.sys->accounts().deleteDriver(busy, trace).code == "ON_TRIP");
+    int idle = f.addDriver("Omar", "AC", 3);
+    string plate = f.driver(idle)->plate;
+    string phone = f.driver(idle)->phone;
+    string token;
+    Role role = Role::NONE;
+    int id = 0;
+    CHECK(f.sys->accounts().login(phone, "secret1", token, role, id).ok);
+    CHECK(f.sys->accounts().deleteDriver(idle, trace).ok);
+    CHECK(f.driver(idle) == NULL && f.driver(busy) != NULL && f.sys->accounts().driverCount() == 1);
+    CHECK(f.sys->accounts().checkSession(token, role, id) != SessionCheck::OK);
+    CHECK(f.sys->accounts().registerDriver("Usman", phone, "secret1", "AC", plate, 0, 6, false).ok);
+    CHECK(f.sys->accounts().deleteDriver(idle, trace).httpStatus == 404);
+}
+
+void testAdminRiderCrud() {
+    Flow f(true);
+    int ali = f.addRider("Ali");
+    int sara = f.addRider("Sara");
+    string saraPhone = f.sys->accounts().findRider(sara)->phone;
+    CHECK(f.sys->accounts().updateRider(ali, "Ali Raza", saraPhone, "secret2").code == "DUPLICATE_PHONE");
+    CHECK(f.sys->accounts().updateRider(ali, "Ali Raza", "03009998887", "").code == "PASSWORD_REQUIRED");
+    CHECK(f.sys->accounts().updateRider(ali, "Ali Raza", "03009998887", "secret2").ok);
+    string token;
+    Role role = Role::NONE;
+    int id = 0;
+    CHECK(f.sys->accounts().login("03009998887", "secret2", token, role, id).ok);
+    CHECK(f.sys->accounts().setRiderBlocked(ali, true).ok);
+    CHECK(f.sys->accounts().checkSession(token, role, id) != SessionCheck::OK);
+    CHECK(f.sys->accounts().login("03009998887", "secret2", token, role, id).code == "BLOCKED");
+    CHECK(f.sys->accounts().setRiderBlocked(ali, false).ok);
+    CHECK(f.sys->accounts().login("03009998887", "secret2", token, role, id).ok);
+    int driverId = 0;
+    acceptedRide(f, sara, 2, driverId);
+    DSTrace trace;
+    CHECK(f.sys->accounts().setRiderBlocked(sara, true).code == "ACTIVE_RIDE");
+    CHECK(f.sys->accounts().deleteRider(sara, trace).code == "ACTIVE_RIDE");
+    CHECK(f.sys->accounts().deleteRider(ali, trace).ok && f.sys->accounts().findRider(ali) == NULL);
+    CHECK(f.sys->accounts().findRider(sara) != NULL && f.sys->accounts().riderCount() == 1);
+    CHECK(f.sys->accounts().registerRider("New", "03009998887", "secret1", false).ok);
+}
+
 void testResetDemoData() {
     Flow f(true);
     int rider = f.addRider("Ali");
@@ -1742,6 +1856,10 @@ int main() {
     runTest("nearby_driver_search", testNearbyDriverSearch);
     runTest("demo_tools_run_by_themselves", testDemoToolsRunByThemselves);
     runTest("settings_saved_and_validated", testSettingsSavedAndValidated);
+    runTest("admin_create_and_edit_driver", testAdminCreateAndEditDriver);
+    runTest("admin_suspend_driver", testAdminSuspendDriver);
+    runTest("admin_delete_driver", testAdminDeleteDriver);
+    runTest("admin_rider_crud", testAdminRiderCrud);
     runTest("reset_demo_data", testResetDemoData);
     runTest("corrupted_rides_file", testCorruptedRidesFile);
     runTest("trace_cap", testTraceCap);

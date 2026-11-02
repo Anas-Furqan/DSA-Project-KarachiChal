@@ -32,12 +32,19 @@ public:
     OpResult registerRider(string name, string phone, string password, bool isDemo);
     OpResult registerDriver(string name, string phone, string password, string typeText, string plate, int homeArea,
                             int areaCount, bool isDemo);
+    OpResult createDriver(const DriverInfo& info, int areaCount, bool isDemo, bool approved);
+    OpResult updateDriver(int driverId, const DriverInfo& info, int areaCount);
+    OpResult setSuspended(int driverId, bool suspended);
+    OpResult deleteDriver(int driverId, DSTrace& trace);
+    OpResult updateRider(int riderId, string name, string phone, string password);
+    OpResult setRiderBlocked(int riderId, bool blocked);
+    OpResult deleteRider(int riderId, DSTrace& trace);
     OpResult login(string phone, string password, string& token, Role& role, int& userId);
     void logout(string token);
     SessionCheck checkSession(string token, Role& role, int& userId);
 
     OpResult approveDriver(int driverId, DSTrace& trace);
-    OpResult rejectDriver(int driverId, DSTrace& trace);
+    OpResult rejectDriver(int driverId, string reason, DSTrace& trace);
     void addRating(Driver& d, int stars, DSTrace& trace);
     void addRiderRating(Rider& r, int stars, DSTrace& trace);
     void notify(Driver& d, string text);
@@ -93,5 +100,7 @@ private:
     void loadRiders(string& log);
     void loadDrivers(string& log);
     string newToken(Role role);
-    OpResult checkCommonFields(string name, string phone, string password);
+    OpResult checkCommonFields(string name, string phone, string password, int ownKey, bool passwordRequired);
+    OpResult checkDriverInfo(const DriverInfo& info, int areaCount, int excludeId, bool passwordRequired, RideType& type,
+                             string& plate, string& cnic);
 };

@@ -164,6 +164,18 @@ void ApiServer::registerRoutes() {
     addRoute("POST", "/api/admin/approve", &ApiServer::postApproveDriver);
     addRoute("POST", "/api/admin/reject", &ApiServer::postRejectDriver);
     addRoute("GET", "/api/admin/drivers", &ApiServer::getAdminDrivers);
+    addRoute("GET", "/api/admin/driver", &ApiServer::getAdminDriver);
+    addRoute("POST", "/api/admin/drivers/create", &ApiServer::postCreateDriver);
+    addRoute("POST", "/api/admin/drivers/update", &ApiServer::postUpdateDriver);
+    addRoute("POST", "/api/admin/drivers/suspend", &ApiServer::postSuspendDriver);
+    addRoute("POST", "/api/admin/drivers/delete", &ApiServer::postDeleteDriver);
+    addRoute("GET", "/api/admin/riders", &ApiServer::getAdminRiders);
+    addRoute("GET", "/api/admin/rider", &ApiServer::getAdminRider);
+    addRoute("POST", "/api/admin/riders/update", &ApiServer::postUpdateRider);
+    addRoute("POST", "/api/admin/riders/block", &ApiServer::postBlockRider);
+    addRoute("POST", "/api/admin/riders/delete", &ApiServer::postDeleteRider);
+    addRoute("GET", "/api/admin/ride", &ApiServer::getAdminRide);
+    addRoute("GET", "/api/admin/activity", &ApiServer::getActivity);
     addRoute("GET", "/api/admin/rides", &ApiServer::getAdminRides);
     addRoute("POST", "/api/admin/road", &ApiServer::postAdminRoad);
     addRoute("POST", "/api/admin/undo", &ApiServer::postAdminUndo);

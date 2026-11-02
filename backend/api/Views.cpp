@@ -55,6 +55,10 @@ json driverProfileJson(const Driver& d, const RideSystem& sys) {
     j["trips"] = d.trips;
     j["earnings"] = d.earnings;
     j["cancelCount"] = d.cancelCount;
+    j["cnic"] = d.cnic;
+    j["vehicleModel"] = d.vehicleModel;
+    j["vehicleColor"] = d.vehicleColor;
+    j["rejectReason"] = d.rejectReason;
     j["isDemo"] = d.isDemo;
     j["createdAt"] = d.createdAt;
     double today = 0;
@@ -77,6 +81,8 @@ json riderJson(const Rider& r) {
     j["rating"] = r.ratingCount > 0 ? r.ratingSum / r.ratingCount : 0;
     j["ratingCount"] = r.ratingCount;
     j["cancelCount"] = r.cancelCount;
+    j["blocked"] = r.blocked;
+    j["createdAt"] = r.createdAt;
     return j;
 }
 
@@ -110,7 +116,7 @@ json rideJson(const Ride& r, const RideSystem& sys) {
     for (int i = 0; i < r.tripCount; i++) trip.push_back(r.tripNodes[i]);
     j["tripNodes"] = trip;
     Rider* rider = sys.accounts().findRider(r.riderId);
-    j["riderName"] = rider != NULL ? rider->name : "?";
+    j["riderName"] = rider != NULL ? rider->name : "Deleted rider";
     j["riderStars"] = rider != NULL && rider->ratingCount > 0 ? rider->ratingSum / rider->ratingCount : 0;
     j["riderPhone"] = rider != NULL ? rider->phone : "";
     Driver* d = sys.accounts().findDriver(r.driverId);

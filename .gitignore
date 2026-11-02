@@ -16,5 +16,6 @@ data/users.json
 data/drivers.json
 data/rides.json
 data/roads.json
+data/settings.json
 data/*.tmp
 data/*.bad
