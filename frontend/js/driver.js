@@ -10,7 +10,6 @@ const Driver = {
 
   async init() {
     this.wireRegister();
-    Auth.wireTabs();
     await Auth.start("driver", () => this.enter());
   },
 
@@ -82,6 +81,8 @@ const Driver = {
     const mapData = await API.get("/api/map");
     this.mapData = mapData;
     this.view = new CityMapView("map", mapData);
+    this.view.coverage = sheetCoverage;
+    this.view.fitAll();
     this.view.onAreaClick = (id) => {
       if (this.data && this.data.driver.status === "OFFLINE") this.areaSearch.set(id, mapData.areas[id].name);
     };
@@ -116,12 +117,20 @@ const Driver = {
       };
       document.getElementById("pendingTitle").textContent = texts[d.status][0];
       document.getElementById("pendingText").textContent = texts[d.status][1];
+      if (this.pendingShown !== d.status) {
+        this.pendingShown = d.status;
+        const icon = document.querySelector("#pendingCard > div");
+        icon.className = "w-16 h-16 mx-auto rounded-3xl grid place-items-center " + (d.status === "PENDING" ? "bg-warn-soft text-warn" : "bg-danger-soft text-danger");
+        icon.innerHTML = `<i data-lucide="${d.status === "PENDING" ? "shield-check" : d.status === "REJECTED" ? "shield-x" : "shield-off"}" class="w-8 h-8"></i>`;
+        UI.icons(icon);
+      }
       return;
     }
     if (previous === "PENDING") UI.toast("Approved", "Your account is active. You can go online now.");
     try { await this.ensureMap(); } catch (e) { UI.error(e, "Could not load the map"); return; }
     this.renderStatus(d);
     this.renderRequests(data.requests);
+    UI.show("waitingCard", d.status === "AVAILABLE" && data.requests.length === 0);
     this.renderTrip(data.trip, data.live);
     this.renderRateRider(data.toRate);
     this.view.setDrivers(d.status === "OFFLINE" ? [] : [data.live], data.now);
@@ -159,6 +168,7 @@ const Driver = {
         this.cards.set(r.id, card);
         list.appendChild(card.el);
         UI.toast("New ride request", `${r.pickupName} → ${r.dropName} · Rs ${r.offerFare}`, "warn");
+        window.dispatchEvent(new CustomEvent("sheet", { detail: "expand" }));
         pulse();
       }
       card.data = r;
@@ -176,20 +186,27 @@ const Driver = {
 
   buildCard(r) {
     const el = document.createElement("div");
-    el.className = "request fresh";
+    el.className = "request rounded-2xl border border-line bg-surface p-4 animate-slidein ring-4 ring-brand/60 transition-shadow duration-700";
     el.innerHTML = `
-      <div class="row"><div class="grow"><b>${UI.escape(r.riderName)}</b> <span class="muted small">${r.riderStars ? "★ " + r.riderStars.toFixed(1) : "New rider"}</span></div>
-        <span class="fare" data-f="fare"></span></div>
-      <p style="margin-top:6px">${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</p>
-      <p class="muted small">${r.pickupKm.toFixed(1)} km to pickup · ${r.distanceKm.toFixed(1)} km trip · <span data-f="left"></span></p>
-      <div class="chips">
-        <button class="btn primary" data-f="accept"></button>
-        <button class="btn" data-plus="20">+Rs 20</button><button class="btn" data-plus="50">+Rs 50</button><button class="btn" data-plus="100">+Rs 100</button>
-        <button class="btn ghost" data-f="skip">Skip</button>
+      <div class="flex items-start gap-3">
+        <div class="avatar">${UI.escape(r.riderName.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase())}</div>
+        <div class="grow min-w-0"><b class="block truncate">${UI.escape(r.riderName)}</b>
+          <span class="muted small">${r.riderStars ? "★ " + r.riderStars.toFixed(1) : "New rider"}</span></div>
+        <div class="text-right"><span class="text-2xl font-extrabold tabular-nums" data-f="fare"></span>
+          <p class="text-xs font-semibold text-warn tabular-nums" data-f="left"></p></div>
       </div>
-      <div class="custom"><input class="input" type="number" placeholder="Your fare" data-f="custom"><button class="btn" data-f="send">Offer</button></div>
-      <p class="my-bid" data-f="mybid"></p>`;
-    setTimeout(() => el.classList.remove("fresh"), 4000);
+      <div class="mt-3 flex gap-3 text-sm">
+        <div class="flex flex-col items-center pt-1"><span class="w-2.5 h-2.5 rounded-full bg-brand ring-2 ring-night"></span><span class="w-px grow bg-line my-1"></span><span class="w-2.5 h-2.5 rounded-[2px] bg-night"></span></div>
+        <div class="flex flex-col gap-2"><b>${UI.escape(r.pickupName)}</b><b>${UI.escape(r.dropName)}</b></div>
+      </div>
+      <p class="muted small mt-2">${r.pickupKm.toFixed(1)} km to pickup · ${r.distanceKm.toFixed(1)} km trip</p>
+      <button class="btn primary block mt-3" data-f="accept"></button>
+      <div class="grid grid-cols-3 gap-2 mt-2">
+        <button class="btn !px-2" data-plus="20">+20</button><button class="btn !px-2" data-plus="50">+50</button><button class="btn !px-2" data-plus="100">+100</button>
+      </div>
+      <div class="flex gap-2 mt-2"><input class="input !py-2" type="number" placeholder="Your fare (Rs)" data-f="custom"><button class="btn dark" data-f="send">Offer</button><button class="btn ghost" data-f="skip">Skip</button></div>
+      <p class="my-bid mt-2 text-sm font-semibold text-brand-ink" data-f="mybid"></p>`;
+    setTimeout(() => el.classList.remove("ring-4"), 4000);
     const card = { el, data: r };
     el.querySelector("[data-f=accept]").addEventListener("click", (e) => this.bid(e.currentTarget, card.data.id, card.data.offerFare));
     el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => this.bid(b, card.data.id, card.data.offerFare + Number(b.dataset.plus))));
@@ -290,8 +307,8 @@ const Driver = {
 
   renderNotes(notes) {
     document.getElementById("notes").innerHTML = notes.length
-      ? notes.map((n) => `<div class="note">${UI.escape(n.text)}<span>${UI.date(n.time)}</span></div>`).join("")
-      : '<p class="empty">No notifications yet.</p>';
+      ? notes.map((n) => `<div class="flex justify-between gap-3 py-2 border-b border-line last:border-0 text-sm">${UI.escape(n.text)}<span class="text-xs text-faint whitespace-nowrap">${UI.date(n.time)}</span></div>`).join("")
+      : '<p class="empty !py-4">No notifications yet.</p>';
   },
 
   async toggleOnline(button) {
@@ -344,16 +361,17 @@ const Driver = {
 
   async loadHistory() {
     const box = document.getElementById("historyList");
-    box.innerHTML = '<p class="empty">Loading…</p>';
+    box.innerHTML = UI.skeleton(4);
     try {
       const data = await API.get("/api/driver/history");
       box.innerHTML = data.rides.length ? data.rides.map((r) => `
-        <div class="history-item">
-          <div><b>${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</b>
+        <div class="flex justify-between gap-3 py-3 border-b border-line last:border-0">
+          <div class="min-w-0"><b class="block truncate">${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</b>
             <p class="muted small">${UI.date(r.createdAt)} · ${UI.escape(r.riderName)}</p></div>
-          <div style="text-align:right"><b>${r.status === "COMPLETED" ? UI.money(r.fare) : "–"}</b>
-            <p class="small">${UI.status(r.status)}${r.rating ? " · " + "★".repeat(r.rating) : ""}</p></div>
-        </div>`).join("") : '<p class="empty">No trips yet.</p>';
+          <div class="text-right shrink-0"><b>${r.status === "COMPLETED" ? UI.money(r.fare) : "–"}</b>
+            <p class="small text-muted">${UI.status(r.status)}${r.rating ? ' · <span class="text-amber-400">' + "★".repeat(r.rating) + "</span>" : ""}</p></div>
+        </div>`).join("") : '<div class="flex flex-col items-center gap-2 py-10 text-faint text-sm"><i data-lucide="route" class="w-7 h-7"></i>No trips yet.</div>';
+      UI.icons(box);
     } catch (e) {
       box.innerHTML = '<p class="empty">Could not load your trips.</p>';
     }

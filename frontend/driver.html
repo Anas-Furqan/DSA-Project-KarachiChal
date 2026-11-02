@@ -2,140 +2,170 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KarachiChal Driver</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>try { if (localStorage.getItem("kc.theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="css/base.css">
-  <link rel="stylesheet" href="css/driver.css">
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="js/common/design.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/"><span class="brand-mark">K</span><span>KarachiChal<small>Driver</small></span></a>
-    <div class="spacer"></div>
-    <span class="who" id="whoName"></span>
-    <button class="btn ghost" id="logoutBtn" hidden>Log out</button>
-    <button class="btn ghost icon-btn" id="themeBtn" title="Light / dark theme" aria-label="Toggle theme">◐</button>
+<body class="h-dvh overflow-hidden">
+  <header class="fixed top-0 inset-x-0 z-[1200] p-3 sm:p-4 flex items-center gap-2 pointer-events-none">
+    <a href="/" class="pointer-events-auto flex items-center gap-2 h-11 pl-1.5 pr-4 rounded-2xl bg-surface/95 backdrop-blur shadow-soft border border-line font-extrabold">
+      <span class="w-8 h-8 rounded-xl bg-night text-brand grid place-items-center text-sm">K</span>
+      <span>KarachiChal <span class="font-semibold text-muted text-sm">Driver</span></span>
+    </a>
+    <div class="ml-auto pointer-events-auto flex items-center gap-1 h-11 px-1 rounded-2xl bg-surface/95 backdrop-blur shadow-soft border border-line">
+      <span class="hidden sm:block px-2 text-sm font-semibold text-muted" id="whoName"></span>
+      <button class="btn ghost icon-btn !w-9 !h-9" data-theme-toggle title="Light / dark theme" aria-label="Toggle theme"><i data-lucide="sun-moon"></i></button>
+      <button class="btn ghost icon-btn !w-9 !h-9" id="logoutBtn" title="Log out" aria-label="Log out" hidden><i data-lucide="log-out"></i></button>
+    </div>
   </header>
 
-  <main class="page">
-    <section id="authView" class="narrow" hidden>
-      <div class="card fade-in">
-        <div class="tabs">
-          <button class="tab active" data-auth-tab="login">Log in</button>
-          <button class="tab" data-auth-tab="register">Register as driver</button>
+  <!-- login / register -->
+  <section id="authView" class="h-dvh overflow-y-auto px-4 pt-24 pb-10 bg-[radial-gradient(circle_at_80%_10%,rgb(var(--brand)/0.25),transparent_45%)]" hidden>
+    <div class="w-full max-w-md mx-auto animate-rise" x-data="{ tab: 'login' }">
+      <h1 class="text-3xl font-extrabold">Drive on your terms</h1>
+      <p class="mt-2 text-muted">Pick the requests you like and set your own price.</p>
+      <div class="card mt-6">
+        <div class="tabs mb-5">
+          <button class="tab" :class="{ active: tab === 'login' }" data-auth-tab="login" @click="tab = 'login'">Log in</button>
+          <button class="tab" :class="{ active: tab === 'register' }" data-auth-tab="register" @click="tab = 'register'">Register as driver</button>
         </div>
-        <form id="loginForm" class="stack">
-          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
-          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password"></div>
-          <button class="btn primary block" type="submit">Log in</button>
+        <form id="loginForm" class="stack" x-show="tab === 'login'" data-learn="hash-login">
+          <div class="field"><label for="loginPhone">Phone</label><input class="input" id="loginPhone" name="phone" placeholder="03001234567" inputmode="tel" autocomplete="username"></div>
+          <div class="field"><label for="loginPassword">Password</label><input class="input" id="loginPassword" name="password" type="password" autocomplete="current-password"></div>
+          <button class="btn primary block big" type="submit">Log in <i data-lucide="arrow-right"></i></button>
         </form>
-        <form id="registerForm" class="stack" hidden>
-          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40"></div>
-          <div class="field"><label for="regPhone">Phone</label><input class="input" id="regPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
-          <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password"><span class="hint">At least 6 characters</span></div>
-          <div class="field"><label>Vehicle</label>
-            <div class="choices" id="vehicleChoices">
-              <button type="button" class="choice" data-type="BIKE"><b>Bike</b></button>
-              <button type="button" class="choice active" data-type="MINI"><b>Mini</b></button>
-              <button type="button" class="choice" data-type="AC"><b>AC Car</b></button>
-            </div>
+        <form id="registerForm" class="stack" x-show="tab === 'register'" x-cloak>
+          <div class="field"><label for="regName">Full name</label><input class="input" id="regName" name="name" maxlength="40" autocomplete="name"></div>
+          <div class="grid sm:grid-cols-2 gap-4" data-learn="hash-login">
+            <div class="field"><label for="regPhone">Phone</label><input class="input" id="regPhone" name="phone" placeholder="03001234567" inputmode="tel"></div>
+            <div class="field"><label for="regPassword">Password</label><input class="input" id="regPassword" name="password" type="password" autocomplete="new-password" placeholder="6+ characters"></div>
           </div>
           <div class="field"><label for="regCnic">ID number (CNIC)</label><input class="input" id="regCnic" name="cnic" placeholder="42101-1234567-1" maxlength="15"></div>
-          <div class="field"><label for="regPlate">Plate number</label><input class="input" id="regPlate" name="plate" placeholder="KHI-1234" maxlength="12"></div>
-          <div class="row">
-            <div class="field grow"><label for="regModel">Vehicle model</label><input class="input" id="regModel" name="vehicleModel" placeholder="Suzuki Alto" maxlength="30"></div>
-            <div class="field grow"><label for="regColor">Color</label><input class="input" id="regColor" name="vehicleColor" placeholder="White" maxlength="30"></div>
+          <div class="field"><span class="label">Vehicle</span>
+            <div class="choices" id="vehicleChoices">
+              <button type="button" class="choice" data-type="BIKE"><i data-lucide="bike"></i><b>Bike</b></button>
+              <button type="button" class="choice active" data-type="MINI"><i data-lucide="car"></i><b>Mini</b></button>
+              <button type="button" class="choice" data-type="AC"><i data-lucide="car-front"></i><b>AC Car</b></button>
+            </div>
           </div>
-          <div class="field"><label for="regHome">Home area</label><input class="input" id="regHome" placeholder="Search area"></div>
-          <button class="btn primary block" type="submit">Register</button>
-          <p class="hint">An admin has to approve your account before you can go online.</p>
+          <div class="field" data-learn="hash-plate"><label for="regPlate">Plate number</label><input class="input" id="regPlate" name="plate" placeholder="KHI-1234" maxlength="12"></div>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="field"><label for="regModel">Model</label><input class="input" id="regModel" name="vehicleModel" placeholder="Suzuki Alto" maxlength="30"></div>
+            <div class="field"><label for="regColor">Color</label><input class="input" id="regColor" name="vehicleColor" placeholder="White" maxlength="30"></div>
+          </div>
+          <div class="field" data-learn="trie"><label for="regHome">Home area</label><input class="input" id="regHome" placeholder="Search area"></div>
+          <button class="btn primary block big" type="submit">Register</button>
+          <p class="hint text-center">An admin reviews every new driver before they can go online.</p>
         </form>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="appView" hidden>
-      <div class="stats" id="stats">
-        <div class="card flat stat"><span class="muted small">Earnings today</span><b id="statToday">Rs 0</b></div>
-        <div class="card flat stat"><span class="muted small">Rating</span><b id="statRating">New</b></div>
-        <div class="card flat stat"><span class="muted small">Trips</span><b id="statTrips">0</b></div>
-        <div class="card flat stat"><span class="muted small">Vehicle</span><b id="statVehicle">–</b></div>
-      </div>
+  <section id="appView" class="fixed inset-0" hidden>
+    <div id="map" class="absolute inset-0 bg-surface-2" data-learn="graph"></div>
 
-      <div class="tabs">
-        <button class="tab active" data-tab="home">Home</button>
-        <button class="tab" data-tab="history">History</button>
-      </div>
+    <aside id="sheet" x-data="{ expanded: false, y: 0 }" :class="{ expanded }" @sheet.window="expanded = $event.detail === 'expand'" @focusin="if ($event.target.matches('input')) expanded = true"
+      class="sheet absolute z-[1000] inset-x-0 bottom-0 flex flex-col bg-surface rounded-t-3xl shadow-lift border-t border-line
+             md:inset-x-auto md:left-4 md:top-20 md:bottom-auto md:h-auto md:max-h-[calc(100dvh-6rem)] md:w-[380px] lg:w-[410px] md:rounded-3xl md:border">
+      <button class="md:hidden shrink-0 h-7 grid place-items-center touch-none" aria-label="Expand or collapse"
+        @pointerdown="y = $event.clientY" @pointerup="const d = $event.clientY - y; expanded = Math.abs(d) < 8 ? !expanded : d < 0">
+        <span class="w-11 h-1.5 rounded-full bg-line"></span>
+      </button>
 
-      <div data-tab-body="home">
-        <!-- waiting for approval / rejected -->
-        <div class="card notice" id="pendingCard" hidden>
-          <h2 id="pendingTitle">Waiting for approval</h2>
-          <p class="muted" id="pendingText">An admin will review your registration soon. This page updates by itself.</p>
+      <div class="flex-1 overflow-y-auto overscroll-contain px-5 pb-6 md:pt-5">
+        <div class="grid grid-cols-4 gap-2" id="stats">
+          <div class="rounded-2xl bg-night text-white p-3 col-span-2"><span class="text-[11px] font-semibold uppercase tracking-wide opacity-60">Today</span><b class="block text-2xl font-extrabold tabular-nums text-brand" id="statToday">Rs 0</b></div>
+          <div class="rounded-2xl bg-surface-2 p-3" data-learn="avl"><span class="text-[11px] font-semibold uppercase tracking-wide text-faint">Rating</span><b class="block text-lg" id="statRating">New</b></div>
+          <div class="rounded-2xl bg-surface-2 p-3"><span class="text-[11px] font-semibold uppercase tracking-wide text-faint">Trips</span><b class="block text-lg tabular-nums" id="statTrips">0</b></div>
+        </div>
+        <p class="text-xs text-faint mt-2 flex items-center gap-1.5"><i data-lucide="car" class="w-3.5 h-3.5"></i><span id="statVehicle">–</span></p>
+
+        <div class="tabs my-4">
+          <button class="tab active" data-tab="home">Home</button>
+          <button class="tab" data-tab="history">History</button>
         </div>
 
-        <div class="split" id="workArea" hidden>
-          <div class="stack">
+        <div data-tab-body="home">
+          <!-- under review / rejected / suspended -->
+          <div class="text-center py-6 animate-rise" id="pendingCard" data-learn="approval-queue" hidden>
+            <div class="w-16 h-16 mx-auto rounded-3xl bg-warn-soft text-warn grid place-items-center"><i data-lucide="shield-check" class="w-8 h-8"></i></div>
+            <h2 class="text-xl mt-4" id="pendingTitle">Under review</h2>
+            <p class="muted mt-2 text-sm" id="pendingText">An admin will review your registration soon. This page updates by itself.</p>
+          </div>
+
+          <div class="flex flex-col gap-4" id="workArea" hidden>
             <!-- online toggle -->
-            <div class="card" id="statusCard">
+            <div class="rounded-2xl border border-line p-4" id="statusCard">
               <div class="row">
-                <div class="grow"><h2 id="statusTitle">You are offline</h2><p class="muted small" id="statusText">Go online to receive ride offers.</p></div>
+                <div class="grow"><h2 class="text-lg" id="statusTitle">You are offline</h2><p class="muted small" id="statusText">Go online to receive ride requests.</p></div>
                 <button class="toggle" id="onlineToggle" role="switch" aria-checked="false" aria-label="Online"><span></span></button>
               </div>
-              <div class="field" id="areaField" style="margin-top:16px">
+              <div class="field mt-4" id="areaField" data-learn="trie">
                 <label for="areaInput">Where are you now?</label>
                 <input class="input" id="areaInput" placeholder="Search area">
               </div>
             </div>
 
+            <!-- online and nothing yet -->
+            <div class="flex items-center gap-4 rounded-2xl bg-surface-2 p-4" id="waitingCard" hidden>
+              <span class="relative w-10 h-10 grid place-items-center"><span class="absolute inset-0 rounded-full bg-brand/40 animate-ping2"></span><span class="w-4 h-4 rounded-full bg-brand ring-4 ring-night/10"></span></span>
+              <div><b>Looking for riders</b><p class="muted small">Requests near you appear here instantly.</p></div>
+            </div>
+
             <!-- ride requests near you -->
-            <div class="card" id="requestsCard" hidden>
-              <div class="row"><h2 class="grow">Ride requests</h2><span class="badge amber" id="requestCount">0</span></div>
-              <div class="stack" id="requestList" style="margin-top:12px"></div>
+            <div id="requestsCard" hidden>
+              <div class="row mb-2"><h2 class="text-lg grow">Ride requests</h2><span class="badge lime" id="requestCount">0</span></div>
+              <div class="flex flex-col gap-3" id="requestList" data-learn="nearby-heap"></div>
             </div>
 
             <!-- rate the rider after a trip -->
-            <div class="card" id="rateRiderCard" hidden>
-              <h2>How was the rider?</h2>
-              <p class="muted small" id="rateRiderText" style="margin:6px 0 12px"></p>
+            <div class="rounded-2xl bg-brand-soft p-4 text-center animate-rise" id="rateRiderCard" hidden>
+              <h2 class="text-lg">How was the rider?</h2>
+              <p class="muted small mt-1 mb-2" id="rateRiderText"></p>
               <div class="stars" id="riderStars">
                 <button data-star="1" aria-label="1 star">★</button><button data-star="2" aria-label="2 stars">★</button><button data-star="3" aria-label="3 stars">★</button><button data-star="4" aria-label="4 stars">★</button><button data-star="5" aria-label="5 stars">★</button>
               </div>
             </div>
 
             <!-- trip -->
-            <div class="card" id="tripCard" hidden>
-              <div class="row"><h2 class="grow" id="tripTitle">Go to pickup</h2><span class="badge blue" id="tripBadge"></span></div>
-              <dl class="kv" style="margin:14px 0">
+            <div class="rounded-2xl border-2 border-ink p-4 animate-rise" id="tripCard" hidden>
+              <div class="row"><h2 class="text-lg grow" id="tripTitle">Go to pickup</h2><span class="badge blue" id="tripBadge"></span></div>
+              <dl class="kv my-3">
                 <dt>Rider</dt><dd id="tripRider"></dd>
                 <dt>Pickup</dt><dd id="tripPickup"></dd>
                 <dt>Drop</dt><dd id="tripDrop"></dd>
-                <dt>Fare</dt><dd id="tripFare"></dd>
+                <dt>Fare</dt><dd id="tripFare" class="text-lg"></dd>
               </dl>
-              <p class="muted small" id="tripEta"></p>
-              <button class="btn primary block big" id="nextBtn" style="margin-top:12px">Arrived</button>
-              <button class="btn" id="callRiderBtn" style="margin-top:8px">Call rider</button>
-              <button class="btn danger" id="cancelTripBtn" style="margin-top:8px">Cancel ride</button>
+              <p class="muted small flex items-center gap-1.5" data-learn="event-heap"><i data-lucide="timer" class="w-4 h-4"></i><span id="tripEta"></span></p>
+              <button class="btn primary block big mt-3" id="nextBtn">Arrived</button>
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                <button class="btn" id="callRiderBtn"><i data-lucide="phone"></i> Call</button>
+                <button class="btn danger" id="cancelTripBtn"><i data-lucide="x"></i> Cancel</button>
+              </div>
             </div>
 
-            <div class="card flat">
-              <h3>Notifications</h3>
-              <div id="notes" class="notes"></div>
+            <div>
+              <h3 class="text-sm font-bold uppercase tracking-wide text-faint mb-2">Notifications</h3>
+              <div id="notes" class="flex flex-col" data-learn="linked-list"></div>
             </div>
           </div>
-          <div class="map" id="map"></div>
+        </div>
+
+        <div data-tab-body="history" hidden>
+          <div id="historyList" data-learn="linked-list"></div>
         </div>
       </div>
-
-      <div data-tab-body="history" hidden>
-        <div class="card"><div id="historyList"></div></div>
-      </div>
-    </section>
-
-    <details class="how"><summary>How this works</summary><p>Your login is checked with a Hash Table · new drivers wait in a Queue for approval · requests reach the nearest drivers first (Dijkstra + Min-Heap by distance) · the rider sees offers sorted in a Min-Heap by price · your trips and notifications are Linked Lists · your rating is stored in an AVL tree.</p></details>
-  </main>
+    </aside>
+  </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="js/common/api.js"></script>

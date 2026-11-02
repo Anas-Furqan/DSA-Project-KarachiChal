@@ -58,7 +58,7 @@
   <section id="appView" class="fixed inset-0" hidden>
     <div id="map" class="absolute inset-0" data-learn="graph"></div>
 
-    <aside id="sheet" x-data="{ expanded: false, y: 0 }" :class="{ expanded }" @sheet.window="expanded = $event.detail === 'expand'"
+    <aside id="sheet" x-data="{ expanded: false, y: 0 }" :class="{ expanded }" @sheet.window="expanded = $event.detail === 'expand'" @focusin="if ($event.target.matches('input')) expanded = true"
       class="sheet absolute z-[1000] inset-x-0 bottom-0 flex flex-col bg-surface rounded-t-3xl shadow-lift border-t border-line
              md:inset-x-auto md:left-4 md:top-20 md:bottom-auto md:h-auto md:max-h-[calc(100dvh-6rem)] md:w-[380px] lg:w-[410px] md:rounded-3xl md:border">
       <button class="md:hidden shrink-0 h-7 grid place-items-center touch-none" aria-label="Expand or collapse"

@@ -70,15 +70,4 @@ const Auth = {
     Session.clear(this.role);
     location.reload();
   },
-
-  // switches between the login and register cards
-  wireTabs() {
-    document.querySelectorAll("[data-auth-tab]").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const name = btn.dataset.authTab;
-        document.querySelectorAll("[data-auth-tab]").forEach((b) => b.classList.toggle("active", b === btn));
-        UI.show("loginForm", name === "login");
-        UI.show("registerForm", name === "register");
-      }));
-  },
 };
