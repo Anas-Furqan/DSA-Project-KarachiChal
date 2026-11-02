@@ -269,3 +269,15 @@ table.list tr:last-child td { border-bottom: none; }
 .history-item:last-child { border-bottom: none; }
 .big-number { font-size: 28px; font-weight: 700; }
 @media (max-width: 560px) { .choices { grid-template-columns: 1fr; } }
+
+/* cancel reason dialog and bidding cards */
+.reason-dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; width: min(380px, 92vw); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.reason-dialog::backdrop { background: rgba(15, 20, 30, 0.45); }
+.reason { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.bid-list { display: flex; flex-direction: column; gap: 10px; }
+.bid-card { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); animation: rise 260ms var(--ease); }
+.bid-card:first-child { border-color: var(--accent); }
+.bid-card .price { font-size: 18px; font-weight: 700; }
+.fare-input { font-size: 22px; font-weight: 700; text-align: center; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips .btn { padding: 8px 12px; }

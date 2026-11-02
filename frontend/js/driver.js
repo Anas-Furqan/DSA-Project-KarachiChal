@@ -1,13 +1,12 @@
-// driver.js: go online / offline, answer offers, drive the trip step by step, earnings and history
+// driver.js: go online, answer ride requests with a price, drive the trip step by step, rate the rider
 const Driver = {
   view: null,
   vehicle: "MINI",
-  pollTimer: null,
   data: null,
-  lastOfferId: null,
-  offerDeadline: 0,
   areaSearch: null,
   homeSearch: null,
+  cards: new Map(),
+  receivedAt: 0,
 
   async init() {
     this.wireRegister();
@@ -16,10 +15,11 @@ const Driver = {
   },
 
   async enter() {
-    if (!this.areaSearch) this.wire();
-    await this.refresh();
-    clearInterval(this.pollTimer);
-    this.pollTimer = setInterval(() => this.refresh(), 1000);
+    if (!this.areaSearch) {
+      this.wire();
+      setInterval(() => this.tick(), 1000);
+    }
+    Live.start("driver", () => this.refresh());
   },
 
   wireRegister() {
@@ -57,9 +57,13 @@ const Driver = {
   wire() {
     this.areaSearch = new AreaSearch(document.getElementById("areaInput"), null);
     document.getElementById("onlineToggle").addEventListener("click", (e) => this.toggleOnline(e.currentTarget));
-    document.getElementById("acceptBtn").addEventListener("click", (e) => this.action(e.currentTarget, "accept", "Ride accepted, drive to the pickup"));
-    document.getElementById("rejectBtn").addEventListener("click", (e) => this.action(e.currentTarget, "reject", "Offer rejected"));
-    document.getElementById("nextBtn").addEventListener("click", (e) => this.action(e.currentTarget, e.currentTarget.dataset.action, ""));
+    document.getElementById("nextBtn").addEventListener("click", (e) => this.action(e.currentTarget, e.currentTarget.dataset.action));
+    document.getElementById("cancelTripBtn").addEventListener("click", (e) => this.cancelTrip(e.currentTarget));
+    document.getElementById("callRiderBtn").addEventListener("click", () => {
+      const t = this.data && this.data.trip;
+      if (t) UI.toast("Call " + t.riderName, t.riderPhone, "info", 6000);
+    });
+    document.querySelectorAll("#riderStars button").forEach((b) => b.addEventListener("click", () => this.rateRider(Number(b.dataset.star))));
     document.querySelectorAll(".tabs [data-tab]").forEach((t) =>
       t.addEventListener("click", () => {
         document.querySelectorAll(".tabs [data-tab]").forEach((x) => x.classList.toggle("active", x === t));
@@ -67,7 +71,6 @@ const Driver = {
         if (t.dataset.tab === "history") this.loadHistory();
         if (t.dataset.tab === "home" && this.view) this.view.invalidate();
       }));
-    setInterval(() => this.tickCountdown(), 250);
   },
 
   async ensureMap() {
@@ -88,6 +91,7 @@ const Driver = {
       return;
     }
     this.data = data;
+    this.receivedAt = performance.now();
     const d = data.driver;
     document.getElementById("statToday").textContent = UI.money(d.earningsToday);
     document.getElementById("statRating").textContent = UI.rating(d.rating, d.ratingCount);
@@ -107,8 +111,9 @@ const Driver = {
     }
     try { await this.ensureMap(); } catch (e) { UI.error(e, "Could not load the map"); return; }
     this.renderStatus(d);
-    this.renderOffer(data.offer);
+    this.renderRequests(data.requests);
     this.renderTrip(data.trip, data.live);
+    this.renderRateRider(data.toRate);
     this.view.setDrivers(d.status === "OFFLINE" ? [] : [data.live], data.now);
   },
 
@@ -122,61 +127,125 @@ const Driver = {
     toggle.title = onRide ? "You cannot go offline during a ride" : "";
     document.getElementById("statusTitle").textContent = online ? "You are online" : "You are offline";
     document.getElementById("statusText").textContent = online
-      ? (onRide ? "On a ride" : d.status === "OFFERED" ? "You have a ride offer" : `Waiting for rides near ${d.areaName}`)
-      : "Go online to receive ride offers.";
+      ? (onRide ? "On a ride" : `Waiting for requests near ${d.areaName}`)
+      : "Go online to receive ride requests.";
     UI.show("areaField", !online);
     if (!online && this.areaSearch.selectedId === null && document.activeElement !== document.getElementById("areaInput")) {
       this.areaSearch.set(d.areaId, d.areaName);
     }
   },
 
-  renderOffer(offer) {
-    UI.show("offerCard", !!offer);
-    if (!offer) { this.lastOfferId = null; return; }
-    if (offer.id !== this.lastOfferId) {
-      this.lastOfferId = offer.id;
-      UI.toast("New ride offer", `${offer.pickupName} → ${offer.dropName}`, "warn");
+  // cards are kept by ride id so a live update never wipes what the driver is typing
+  renderRequests(requests) {
+    UI.show("requestsCard", requests.length > 0);
+    document.getElementById("requestCount").textContent = requests.length;
+    const list = document.getElementById("requestList");
+    const seen = new Set();
+    for (const r of requests) {
+      seen.add(r.id);
+      let card = this.cards.get(r.id);
+      if (!card) {
+        card = this.buildCard(r);
+        this.cards.set(r.id, card);
+        list.appendChild(card.el);
+        UI.toast("New ride request", `${r.pickupName} → ${r.dropName} · Rs ${r.offerFare}`, "warn");
+        pulse();
+      }
+      card.data = r;
+      card.el.querySelector("[data-f=fare]").textContent = "Rs " + r.offerFare;
+      card.el.querySelector("[data-f=accept]").textContent = "Accept at Rs " + r.offerFare;
+      card.el.querySelector("[data-f=mybid]").textContent = r.myBid ? `Your offer: Rs ${r.myBid} · waiting for the rider` : "";
     }
-    this.offerDeadline = performance.now() + offer.offerSecondsLeft * 1000;
-    document.getElementById("offerFare").textContent = UI.money(offer.fare);
-    document.getElementById("offerRoute").textContent = `${offer.pickupName} → ${offer.dropName}`;
-    document.getElementById("offerMeta").textContent = `${offer.riderName} · ${offer.type} · ${offer.distanceKm.toFixed(1)} km trip`;
-    this.view.markAreas(offer.pickup, offer.drop);
-    this.view.showRoute("trip", offer.tripNodes);
-    this.view.showRoute("to-pickup", null);
-    this.tickCountdown();
+    for (const [id, card] of this.cards) {
+      if (seen.has(id)) continue;
+      card.el.remove();
+      this.cards.delete(id);
+    }
+    this.tick();
   },
 
-  tickCountdown() {
-    if (!this.lastOfferId) return;
-    const left = Math.max(0, (this.offerDeadline - performance.now()) / 1000);
-    document.getElementById("offerBar").style.width = Math.min(100, (left / 30) * 100) + "%";
-    document.getElementById("offerLeft").textContent = `${Math.ceil(left)} s to answer`;
+  buildCard(r) {
+    const el = document.createElement("div");
+    el.className = "request fresh";
+    el.innerHTML = `
+      <div class="row"><div class="grow"><b>${UI.escape(r.riderName)}</b> <span class="muted small">${r.riderStars ? "★ " + r.riderStars.toFixed(1) : "New rider"}</span></div>
+        <span class="fare" data-f="fare"></span></div>
+      <p style="margin-top:6px">${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</p>
+      <p class="muted small">${r.pickupKm.toFixed(1)} km to pickup · ${r.distanceKm.toFixed(1)} km trip · <span data-f="left"></span></p>
+      <div class="chips">
+        <button class="btn primary" data-f="accept"></button>
+        <button class="btn" data-plus="20">+Rs 20</button><button class="btn" data-plus="50">+Rs 50</button><button class="btn" data-plus="100">+Rs 100</button>
+        <button class="btn ghost" data-f="skip">Skip</button>
+      </div>
+      <div class="custom"><input class="input" type="number" placeholder="Your fare" data-f="custom"><button class="btn" data-f="send">Offer</button></div>
+      <p class="my-bid" data-f="mybid"></p>`;
+    setTimeout(() => el.classList.remove("fresh"), 4000);
+    const card = { el, data: r };
+    el.querySelector("[data-f=accept]").addEventListener("click", (e) => this.bid(e.currentTarget, card.data.id, card.data.offerFare));
+    el.querySelectorAll("[data-plus]").forEach((b) => b.addEventListener("click", () => this.bid(b, card.data.id, card.data.offerFare + Number(b.dataset.plus))));
+    el.querySelector("[data-f=send]").addEventListener("click", (e) => {
+      const price = Number(el.querySelector("[data-f=custom]").value);
+      if (!price) { UI.toast("Enter your fare", "", "warn"); return; }
+      this.bid(e.currentTarget, card.data.id, price);
+    });
+    el.querySelector("[data-f=skip]").addEventListener("click", (e) => this.skip(e.currentTarget, card.data.id));
+    return card;
+  },
+
+  tick() {
+    const elapsed = (performance.now() - this.receivedAt) / 1000;
+    for (const card of this.cards.values()) {
+      const left = Math.max(0, card.data.secondsLeft - elapsed);
+      card.el.querySelector("[data-f=left]").textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} left`;
+    }
+  },
+
+  async bid(button, rideId, price) {
+    await UI.busy(button, async () => {
+      try {
+        const r = await API.post("/api/driver/bid", { rideId, price });
+        UI.toast("Offer sent", r.message);
+        await this.refresh();
+      } catch (e) {
+        UI.error(e, "Could not send your offer");
+        await this.refresh();
+      }
+    });
+  },
+
+  async skip(button, rideId) {
+    await UI.busy(button, async () => {
+      try {
+        await API.post("/api/driver/skip", { rideId });
+        await this.refresh();
+      } catch (e) {
+        UI.error(e, "Could not skip");
+      }
+    });
   },
 
   renderTrip(trip, live) {
     UI.show("tripCard", !!trip);
     if (!trip) {
-      if (!this.lastOfferId) {
-        this.view.showRoute("trip", null);
-        this.view.showRoute("to-pickup", null);
-        this.view.markAreas(null, null);
-      }
+      this.view.showRoute("trip", null);
+      this.view.showRoute("to-pickup", null);
+      this.view.markAreas(null, null);
       return;
     }
-    const next = document.getElementById("nextBtn");
     const steps = {
-      ASSIGNED: { title: "Go to the pickup", badge: "To pickup", action: "arrived", label: "I have arrived" },
+      ACCEPTED: { title: "Go to the pickup", badge: "To pickup", action: "arrived", label: "I have arrived" },
+      DRIVER_ARRIVING: { title: "Go to the pickup", badge: "To pickup", action: "arrived", label: "I have arrived" },
       ARRIVED: { title: "Rider is getting in", badge: "At pickup", action: "start", label: "Start trip" },
-      IN_PROGRESS: { title: "Drive to the drop", badge: "On trip", action: "complete", label: "Complete trip" },
+      ON_TRIP: { title: "Drive to the drop", badge: "On trip", action: "complete", label: "Complete trip" },
     };
-    const s = steps[trip.status] || steps.ASSIGNED;
+    const s = steps[trip.status] || steps.DRIVER_ARRIVING;
     document.getElementById("tripTitle").textContent = s.title;
     document.getElementById("tripBadge").textContent = s.badge;
     document.getElementById("tripRider").textContent = trip.riderName;
     document.getElementById("tripPickup").textContent = trip.pickupName;
     document.getElementById("tripDrop").textContent = trip.dropName;
     document.getElementById("tripFare").textContent = UI.money(trip.fare);
+    const next = document.getElementById("nextBtn");
     next.textContent = s.label;
     next.dataset.action = s.action;
     const waitingForCar = trip.status !== "ARRIVED" && !live.reachedTarget;
@@ -184,10 +253,29 @@ const Driver = {
     document.getElementById("tripEta").textContent = waitingForCar
       ? `Driving… ${UI.duration(live.etaSeconds)} left`
       : trip.status === "ARRIVED" ? "Start the trip when the rider is in the car." : "You are there.";
+    UI.show("cancelTripBtn", trip.status !== "ON_TRIP");
     this.view.markAreas(trip.pickup, trip.drop);
     this.view.showRoute("trip", trip.tripNodes);
-    const toPickup = trip.status === "ASSIGNED" && live.legs.length ? [live.legs[0].from, ...live.legs.map((l) => l.to)] : null;
+    const toPickup = trip.status === "DRIVER_ARRIVING" && live.legs.length ? [live.legs[0].from, ...live.legs.map((l) => l.to)] : null;
     this.view.showRoute("to-pickup", toPickup);
+  },
+
+  renderRateRider(ride) {
+    UI.show("rateRiderCard", !!ride && ride.id !== this.skippedRiderRate);
+    if (!ride) return;
+    this.toRateRide = ride.id;
+    document.getElementById("rateRiderText").textContent = `${ride.riderName} · ${ride.pickupName} → ${ride.dropName} · ${UI.money(ride.fare)}`;
+  },
+
+  async rateRider(stars) {
+    try {
+      await API.post("/api/driver/rate-rider", { rideId: this.toRateRide, rating: stars });
+      UI.toast("Thanks", `You gave the rider ${stars} star${stars > 1 ? "s" : ""}.`);
+      this.skippedRiderRate = this.toRateRide;
+      await this.refresh();
+    } catch (e) {
+      UI.error(e, "Rating failed");
+    }
   },
 
   renderNotes(notes) {
@@ -207,7 +295,7 @@ const Driver = {
           const area = this.areaSearch.selectedId;
           if (area === null) { UI.toast("Choose your current area first", "", "warn"); return; }
           await API.post("/api/driver/online", { areaId: area });
-          UI.toast("You are online", "Waiting for ride offers");
+          UI.toast("You are online", "Waiting for ride requests");
         }
         this.areaSearch.selectedId = null;
         await this.refresh();
@@ -217,15 +305,29 @@ const Driver = {
     });
   },
 
-  async action(button, name, message) {
+  async action(button, name) {
     await UI.busy(button, async () => {
       try {
         const r = await API.post("/api/driver/" + name);
-        UI.toast(message || r.message, "");
+        UI.toast(r.message, "");
         await this.refresh();
       } catch (e) {
         UI.error(e, "Action failed");
         await this.refresh();
+      }
+    });
+  },
+
+  async cancelTrip(button) {
+    const reason = await Reasons.ask("Why are you cancelling?", Reasons.driver);
+    if (!reason) return;
+    await UI.busy(button, async () => {
+      try {
+        await API.post("/api/driver/cancel", { reason });
+        UI.toast("Ride cancelled", reason);
+        await this.refresh();
+      } catch (e) {
+        UI.error(e, "Cannot cancel");
       }
     });
   },
@@ -247,5 +349,21 @@ const Driver = {
     }
   },
 };
+
+// short beep and vibration when a new request arrives (ignored if the browser blocks sound)
+function pulse() {
+  try {
+    if (navigator.vibrate) navigator.vibrate(120);
+    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.frequency.value = 880;
+    gain.gain.value = 0.05;
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + 0.15);
+  } catch (e) { /* no sound available */ }
+}
 
 document.addEventListener("DOMContentLoaded", () => Driver.init());

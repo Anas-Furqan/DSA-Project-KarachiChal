@@ -85,16 +85,18 @@
               </div>
             </div>
 
-            <!-- offer -->
-            <div class="card offer" id="offerCard" hidden>
-              <div class="row"><h2 class="grow">New ride offer</h2><b id="offerFare"></b></div>
-              <p id="offerRoute"></p>
-              <p class="muted small" id="offerMeta"></p>
-              <div class="countdown"><span id="offerBar"></span></div>
-              <p class="muted small" id="offerLeft"></p>
-              <div class="row">
-                <button class="btn" id="rejectBtn">Reject</button>
-                <button class="btn primary grow" id="acceptBtn">Accept</button>
+            <!-- ride requests near you -->
+            <div class="card" id="requestsCard" hidden>
+              <div class="row"><h2 class="grow">Ride requests</h2><span class="badge amber" id="requestCount">0</span></div>
+              <div class="stack" id="requestList" style="margin-top:12px"></div>
+            </div>
+
+            <!-- rate the rider after a trip -->
+            <div class="card" id="rateRiderCard" hidden>
+              <h2>How was the rider?</h2>
+              <p class="muted small" id="rateRiderText" style="margin:6px 0 12px"></p>
+              <div class="stars" id="riderStars">
+                <button data-star="1" aria-label="1 star">★</button><button data-star="2" aria-label="2 stars">★</button><button data-star="3" aria-label="3 stars">★</button><button data-star="4" aria-label="4 stars">★</button><button data-star="5" aria-label="5 stars">★</button>
               </div>
             </div>
 
@@ -109,6 +111,8 @@
               </dl>
               <p class="muted small" id="tripEta"></p>
               <button class="btn primary block big" id="nextBtn" style="margin-top:12px">Arrived</button>
+              <button class="btn" id="callRiderBtn" style="margin-top:8px">Call rider</button>
+              <button class="btn danger" id="cancelTripBtn" style="margin-top:8px">Cancel ride</button>
             </div>
 
             <div class="card flat">
@@ -125,7 +129,7 @@
       </div>
     </section>
 
-    <details class="how"><summary>How this works</summary><p>Your login is checked with a Hash Table · new drivers wait in a Queue for approval · offers come from a Min-Heap of drivers sorted by distance (Dijkstra) · your trips and notifications are Linked Lists · your rating is stored in an AVL tree.</p></details>
+    <details class="how"><summary>How this works</summary><p>Your login is checked with a Hash Table · new drivers wait in a Queue for approval · requests reach the nearest drivers first (Dijkstra + Min-Heap by distance) · the rider sees offers sorted in a Min-Heap by price · your trips and notifications are Linked Lists · your rating is stored in an AVL tree.</p></details>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -133,6 +137,8 @@
   <script src="js/common/auth.js"></script>
   <script src="js/common/areasearch.js"></script>
   <script src="js/common/citymap.js"></script>
+  <script src="js/common/live.js"></script>
+  <script src="js/common/reasons.js"></script>
   <script src="js/driver.js"></script>
 </body>
 </html>

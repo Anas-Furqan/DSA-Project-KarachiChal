@@ -45,7 +45,7 @@ const Admin = {
     const c = this.live.counts;
     document.getElementById("cOnline").textContent = c.onlineDrivers;
     document.getElementById("cActive").textContent = c.activeRides;
-    document.getElementById("cWaiting").textContent = c.waiting;
+    document.getElementById("cWaiting").textContent = c.searching;
     document.getElementById("cPending").textContent = c.pendingApprovals;
     document.getElementById("navPending").textContent = c.pendingApprovals > 0 ? c.pendingApprovals : "";
     this.liveView.setRoads(this.live.roads);
@@ -93,12 +93,12 @@ const Admin = {
 };
 
 function driverStatusBadge(status) {
-  const colors = { AVAILABLE: "green", OFFERED: "amber", TO_PICKUP: "blue", AT_PICKUP: "blue", ON_TRIP: "blue", PENDING: "amber", REJECTED: "red" };
+  const colors = { AVAILABLE: "green", TO_PICKUP: "blue", AT_PICKUP: "blue", ON_TRIP: "blue", PENDING: "amber", REJECTED: "red" };
   return `<span class="badge ${colors[status] || ""}">${UI.status(status)}</span>`;
 }
 
 function rideStatusBadge(status) {
-  const colors = { COMPLETED: "green", CANCELLED: "red", WAITING: "amber" };
+  const colors = { COMPLETED: "green", CANCELLED: "red", EXPIRED: "red", SEARCHING: "amber" };
   return `<span class="badge ${colors[status] || "blue"}">${UI.status(status)}</span>`;
 }
 

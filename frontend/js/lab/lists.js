@@ -5,8 +5,8 @@ Lab.render.queues = function (snap) {
   document.getElementById("waitingQueue").innerHTML = waiting.length
     ? waiting.map((r, i) => `<div class="q-card"><div class="end-label">${i === 0 ? "front" : i === waiting.length - 1 ? "rear" : "#" + (i + 1)}</div>
         <b>Ride #${r.id} · ${r.type}</b><div>${UI.escape(r.pickupName)} → ${UI.escape(r.dropName)}</div>
-        <div class="muted small">${UI.escape(r.riderName)} · waited ${UI.duration(r.waitedSeconds)}${r.searching ? " · offer out" : ""}</div></div>`).join("")
-    : '<p class="empty">No ride is waiting. When every driver of a type is busy, rides line up here.</p>';
+        <div class="muted small">${UI.escape(r.riderName)} · Rs ${r.offerFare} · ${r.nearbyCount} drivers · ${UI.duration(r.waitedSeconds)}</div></div>`).join("")
+    : '<p class="empty">No open request. Requests stay here (oldest first) until a bid is accepted or they expire.</p>';
   const approvals = snap.queues.approvals;
   document.getElementById("approvalQueue").innerHTML = approvals.length
     ? approvals.map((d, i) => `<div class="q-card"><div class="end-label">${i === 0 ? "front" : i === approvals.length - 1 ? "rear" : "#" + (i + 1)}</div>
@@ -18,15 +18,17 @@ Lab.render.candidates = function (snap) {
   const box = document.getElementById("candidateList");
   box.innerHTML = snap.candidates.length
     ? snap.candidates.map((c) => {
-      const sorted = [...c.items].sort((a, b) => a.distanceKm - b.distanceKm);
+      const sorted = [...c.items].sort((a, b) => a.price - b.price);
       return `<div class="card flat cand"><div class="row"><b class="grow">Ride #${c.rideId}</b>
-          <span class="badge amber">offer ${c.offersMade} with ${UI.escape(c.offeredTo || "nobody")}</span></div>
-        <p class="muted small" style="margin-top:6px">Still in the heap (sorted for reading, next one first):</p>
+          <span class="badge amber">rider offers Rs ${c.offerFare}</span></div>
+        <p class="muted small" style="margin-top:6px">Nearby drivers (Min-Heap by distance):</p>
+        <div class="cand-items">${c.nearby.length ? c.nearby.map((n) => `<span>${UI.escape(n.name)} · ${n.km.toFixed(1)} km</span>`).join("") : '<span class="muted">nobody within the radius yet</span>'}</div>
+        <p class="muted small" style="margin-top:10px">Bid heap (sorted for reading; struck out = stale, expired or driver busy, skipped when popped):</p>
         <div class="cand-items">${sorted.length ? sorted.map((i) =>
-          `<span class="${i.available ? "" : "gone"}" title="${i.available ? "free" : "no longer free: skipped when popped"}">${UI.escape(i.name)} · ${i.distanceKm.toFixed(1)} km</span>`).join("")
-          : '<span class="muted">empty: if this driver says no, the ride joins the waiting queue</span>'}</div></div>`;
+          `<span class="${i.valid ? "" : "gone"}">${UI.escape(i.name)} · Rs ${i.price}</span>`).join("")
+          : '<span class="muted">no bids yet</span>'}</div></div>`;
     }).join("")
-    : '<p class="empty">No ride is looking for a driver right now. Book a ride and keep this tab open.</p>';
+    : '<p class="empty">No open request right now. Request a ride and keep this tab open.</p>';
 };
 
 Lab.render.hash = function (snap) {

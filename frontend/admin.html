@@ -49,11 +49,11 @@
         <div class="tiles">
           <div class="card flat tile"><span>Online drivers</span><b id="cOnline">0</b></div>
           <div class="card flat tile"><span>Active rides</span><b id="cActive">0</b></div>
-          <div class="card flat tile"><span>Waiting for a driver</span><b id="cWaiting">0</b></div>
+          <div class="card flat tile"><span>Searching requests</span><b id="cWaiting">0</b></div>
           <div class="card flat tile"><span>Pending approvals</span><b id="cPending">0</b></div>
         </div>
         <div class="map tall" id="liveMap"></div>
-        <p class="hint" style="margin-top:8px">Green cars are free, amber cars have an offer, blue cars are on a ride. Amber circles are surge zones.</p>
+        <p class="hint" style="margin-top:8px">Green cars are free, blue cars are on a ride. Amber circles are surge zones.</p>
       </section>
 
       <section data-section-body="approvals" hidden>
@@ -82,10 +82,11 @@
         <div class="row wrap filters">
           <select class="input" id="rideStatus" style="max-width:220px">
             <option value="">All rides</option>
-            <option value="WAITING">Waiting</option>
-            <option value="ASSIGNED">Assigned</option>
+            <option value="SEARCHING">Searching</option>
+            <option value="DRIVER_ARRIVING">Driver arriving</option>
             <option value="ARRIVED">Arrived</option>
-            <option value="IN_PROGRESS">In progress</option>
+            <option value="ON_TRIP">On trip</option>
+            <option value="EXPIRED">Expired</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
           </select>

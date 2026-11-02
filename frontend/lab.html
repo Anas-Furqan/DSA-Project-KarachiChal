@@ -23,7 +23,7 @@
     <div class="tabs lab-tabs">
       <button class="tab active" data-lab="log">Live log</button>
       <button class="tab" data-lab="heap">Event heap</button>
-      <button class="tab" data-lab="candidates">Candidate heaps</button>
+      <button class="tab" data-lab="candidates">Bid heaps</button>
       <button class="tab" data-lab="queues">Queues</button>
       <button class="tab" data-lab="hash">Hash tables</button>
       <button class="tab" data-lab="trie">Trie</button>
@@ -46,13 +46,13 @@
     </section>
 
     <section data-lab-body="candidates" hidden>
-      <div class="lab-head"><div><h2>Candidate drivers per ride: Min-Heap by distance</h2><p class="muted small">Built once per booking from one Dijkstra run. Reject or timeout only needs popMin. A driver who is no longer free is skipped when popped (lazy deletion).</p></div></div>
+      <div class="lab-head"><div><h2>Open requests: nearby drivers and bids</h2><p class="muted small">Nearby drivers come from one Dijkstra run and a Min-Heap by distance (nearest 10 within the radius). Bids go into a Min-Heap by price, then ETA. Updated, expired or unavailable bids are skipped when popped (lazy deletion).</p></div></div>
       <div id="candidateList"></div>
     </section>
 
     <section data-lab-body="queues" hidden>
       <div class="lab-head"><div><h2>Linked queues (FIFO)</h2><p class="muted small">Enqueue at the rear and dequeue at the front are O(1). Cancelling unlinks a node from the middle in O(n).</p></div></div>
-      <h3>Rides waiting for a driver</h3>
+      <h3>Requests searching for a driver</h3>
       <div class="queue" id="waitingQueue"></div>
       <h3 style="margin-top:24px">Drivers waiting for approval</h3>
       <div class="queue" id="approvalQueue"></div>

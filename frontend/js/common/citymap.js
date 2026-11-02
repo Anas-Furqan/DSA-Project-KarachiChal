@@ -100,8 +100,7 @@ class CityMapView {
       car.data = d;
       const el = car.marker.getElement();
       if (el) {
-        el.classList.toggle("busy", d.status !== "AVAILABLE" && d.status !== "OFFERED");
-        el.classList.toggle("offered", d.status === "OFFERED");
+        el.classList.toggle("busy", d.status !== "AVAILABLE");
       }
       car.marker.setTooltipContent(`<b>${UI.escape(d.name)}</b> · ${d.type} · ${UI.escape(d.plate)}<br>${UI.status(d.status)}`);
     }
