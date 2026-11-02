@@ -25,8 +25,31 @@
 .road.selected { stroke: var(--info); stroke-opacity: 1; stroke-width: 6; }
 .surge-zone { fill: #e3a008; fill-opacity: 0.18; stroke: #e3a008; stroke-width: 1.5; }
 .surge-zone.hot { fill: #c0392b; stroke: #c0392b; }
+.dash-split { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
+.activity ul { list-style: none; margin: 10px 0 0; padding: 0; max-height: 500px; overflow-y: auto; }
+.activity li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.activity li:last-child { border-bottom: none; }
+.request-row { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.request-row:last-child { border-bottom: none; }
+.queue-pos { width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+td.actions { text-align: right; white-space: nowrap; }
+td.actions .btn { padding: 5px 10px; font-size: 13px; }
+.pager { margin-top: 12px; gap: 8px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
+.fares .input { max-width: 140px; }
+.danger-zone { border-color: var(--danger-soft); }
+.modal { border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; width: min(560px, 94vw); max-height: 90vh; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.modal.wide { width: min(820px, 94vw); }
+.modal::backdrop { background: rgba(15, 20, 30, 0.45); }
+.modal h4 { margin: 16px 0 8px; }
+.modal-actions { margin-top: 8px; }
+.map.small-map { height: 260px; margin-top: 8px; }
 
 @media (max-width: 900px) {
+  .dash-split { grid-template-columns: 1fr; }
   .admin { grid-template-columns: 1fr; }
   .sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
   .nav { white-space: nowrap; }

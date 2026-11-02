@@ -35,8 +35,12 @@ const Driver = {
       const body = {
         name: form.name.value.trim(), phone: form.phone.value.trim(), password: form.password.value,
         vehicleType: this.vehicle, plate: form.plate.value.trim(), homeArea: this.homeSearch.selectedId,
+        cnic: form.cnic.value.trim(), vehicleModel: form.vehicleModel.value.trim(), vehicleColor: form.vehicleColor.value.trim(),
       };
-      if (!body.name || !body.phone || !body.password || !body.plate) { UI.toast("Fill in every field", "", "warn"); return; }
+      if (!body.name || !body.phone || !body.password || !body.plate || !body.cnic || !body.vehicleModel || !body.vehicleColor) {
+        UI.toast("Fill in every field", "", "warn");
+        return;
+      }
       if (body.homeArea === null) { document.getElementById("regHome").classList.add("invalid"); UI.toast("Choose your home area from the list", "", "warn"); return; }
       await UI.busy(form.querySelector("button[type=submit]"), async () => {
         try {
@@ -93,22 +97,28 @@ const Driver = {
     this.data = data;
     this.receivedAt = performance.now();
     const d = data.driver;
+    const previous = this.lastStatus;
+    this.lastStatus = d.status;
     document.getElementById("statToday").textContent = UI.money(d.earningsToday);
     document.getElementById("statRating").textContent = UI.rating(d.rating, d.ratingCount);
     document.getElementById("statTrips").textContent = d.trips;
     document.getElementById("statVehicle").textContent = `${d.type} · ${d.plate}`;
     this.renderNotes(data.notifications);
 
-    const approved = d.status !== "PENDING" && d.status !== "REJECTED";
-    UI.show("pendingCard", !approved);
-    UI.show("workArea", approved);
-    if (!approved) {
-      document.getElementById("pendingTitle").textContent = d.status === "PENDING" ? "Waiting for approval" : "Registration rejected";
-      document.getElementById("pendingText").textContent = d.status === "PENDING"
-        ? "An admin will review your registration soon. This page updates by itself."
-        : "Your registration was not approved. Please contact KarachiChal support.";
+    const blocked = { PENDING: true, REJECTED: true, SUSPENDED: true };
+    UI.show("pendingCard", !!blocked[d.status]);
+    UI.show("workArea", !blocked[d.status]);
+    if (blocked[d.status]) {
+      const texts = {
+        PENDING: ["Under review", "An admin will review your registration soon. This page updates by itself."],
+        REJECTED: ["Rejected: " + (d.rejectReason || "no reason given"), "Your registration was not approved. Please contact KarachiChal support."],
+        SUSPENDED: ["Account suspended", "An admin has suspended your account, so you can't go online. Please contact KarachiChal support."],
+      };
+      document.getElementById("pendingTitle").textContent = texts[d.status][0];
+      document.getElementById("pendingText").textContent = texts[d.status][1];
       return;
     }
+    if (previous === "PENDING") UI.toast("Approved", "Your account is active. You can go online now.");
     try { await this.ensureMap(); } catch (e) { UI.error(e, "Could not load the map"); return; }
     this.renderStatus(d);
     this.renderRequests(data.requests);

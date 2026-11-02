@@ -1,5 +1,6 @@
-// admin.js: sidebar navigation, the live dashboard map and demo tools.
-// Other sections register themselves in Admin.sections (people.js, rides.js, roads.js, analytics.js).
+// admin.js: sidebar navigation, the live dashboard (map, counters, activity feed)
+// Other sections register themselves in Admin.sections (approvals.js, drivers.js, riders.js, rides.js, ...).
+// Updates arrive by server-sent events through Live, so nothing here polls on a timer.
 const Admin = {
   sections: {},
   current: "dashboard",
@@ -7,7 +8,6 @@ const Admin = {
   liveView: null,
   surgeLayer: null,
   live: null,
-  pollTimer: null,
 
   async init() {
     await Auth.start("admin", () => this.enter());
@@ -21,11 +21,9 @@ const Admin = {
       return;
     }
     document.querySelectorAll(".nav").forEach((n) => n.addEventListener("click", () => this.open(n.dataset.section)));
-    this.wireDemo();
     this.liveView = new CityMapView("liveMap", this.mapData);
     this.surgeLayer = L.layerGroup().addTo(this.liveView.map);
-    await this.pollLive();
-    this.pollTimer = setInterval(() => this.pollLive(), 1500);
+    Live.start("admin", () => this.refresh());
   },
 
   open(name) {
@@ -36,7 +34,8 @@ const Admin = {
     if (this.sections[name]) this.sections[name].open();
   },
 
-  async pollLive() {
+  // called on every server change event
+  async refresh() {
     try {
       this.live = await API.get("/api/admin/live");
     } catch (e) {
@@ -51,13 +50,20 @@ const Admin = {
     this.liveView.setRoads(this.live.roads);
     this.liveView.setDrivers(this.live.drivers, this.live.now);
     this.drawSurge(this.live.surge);
-    const speed = document.getElementById("demoSpeed");
-    if (document.activeElement !== speed) {
-      speed.value = this.live.demoSpeed;
-      document.getElementById("speedValue").textContent = this.live.demoSpeed;
-    }
+    if (this.current === "dashboard") this.loadActivity();
     for (const name of Object.keys(this.sections)) {
       if (this.sections[name].onLive) this.sections[name].onLive(this.live);
+    }
+  },
+
+  async loadActivity() {
+    try {
+      const data = await API.get("/api/admin/activity");
+      document.getElementById("activityList").innerHTML = data.items.length
+        ? data.items.map((i) => `<li><span class="muted small">${new Date(i.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>${UI.escape(i.text)}</li>`).join("")
+        : '<li class="empty">Nothing has happened yet.</li>';
+    } catch (e) {
+      /* the next change event tries again */
     }
   },
 
@@ -71,29 +77,15 @@ const Admin = {
     }
   },
 
-  wireDemo() {
-    document.getElementById("demoDriversBtn").addEventListener("click", (e) => this.demo(e.currentTarget, "/api/admin/demo/drivers", { count: 10 }));
-    document.getElementById("demoRidesBtn").addEventListener("click", (e) => this.demo(e.currentTarget, "/api/admin/demo/rides", { count: 5 }));
-    const speed = document.getElementById("demoSpeed");
-    speed.addEventListener("input", () => (document.getElementById("speedValue").textContent = speed.value));
-    speed.addEventListener("change", () => this.demo(null, "/api/admin/demo/speed", { value: Number(speed.value) }));
-  },
-
-  async demo(button, path, body) {
-    await UI.busy(button, async () => {
-      try {
-        const r = await API.post(path, body);
-        UI.toast("Done", r.message);
-        await this.pollLive();
-      } catch (e) {
-        UI.error(e, "Demo tool failed");
-      }
-    });
+  // <option> list of areas sorted by name, used by the driver forms
+  areaOptions(selected) {
+    return this.mapData.areas.slice().sort((a, b) => a.name.localeCompare(b.name))
+      .map((a) => `<option value="${a.id}" ${a.id === selected ? "selected" : ""}>${UI.escape(a.name)}</option>`).join("");
   },
 };
 
 function driverStatusBadge(status) {
-  const colors = { AVAILABLE: "green", TO_PICKUP: "blue", AT_PICKUP: "blue", ON_TRIP: "blue", PENDING: "amber", REJECTED: "red" };
+  const colors = { AVAILABLE: "green", TO_PICKUP: "blue", AT_PICKUP: "blue", ON_TRIP: "blue", PENDING: "amber", REJECTED: "red", SUSPENDED: "red" };
   return `<span class="badge ${colors[status] || ""}">${UI.status(status)}</span>`;
 }
 

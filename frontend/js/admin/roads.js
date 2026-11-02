@@ -67,7 +67,7 @@ Admin.sections.roads = {
       try {
         const r = await API.post("/api/admin/road", { from: this.selected.from, to: this.selected.to, ...body });
         UI.toast("Road updated", r.message);
-        await Admin.pollLive();
+        Live.trigger();
       } catch (e) {
         UI.error(e, "Road change failed");
       }
@@ -79,7 +79,7 @@ Admin.sections.roads = {
       try {
         const r = await API.post("/api/admin/undo");
         UI.toast("Undone", r.message);
-        await Admin.pollLive();
+        Live.trigger();
       } catch (e) {
         UI.error(e, "Nothing to undo");
       }
