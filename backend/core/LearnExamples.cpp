@@ -4,6 +4,7 @@
 #include "core/Dijkstra.h"
 #include "core/HeapPicks.h"
 #include "ds/AVLTree.h"
+#include "ds/Trie.h"
 
 using namespace std;
 
@@ -152,6 +153,20 @@ bool exampleBfsCase(int caseNo, StepLog& log, string& title) {
         title = "BFS case 2: from A, no hop limit";
         BFS::hopsFrom(g, 0, -1, hops, NULL, &log);
     }
+    return true;
+}
+
+bool exampleTrieCase(int caseNo, StepLog& log, string& title) {
+    string prefixes[3] = {"gul", "CLIF", "gux"};
+    if (caseNo < 1 || caseNo > 3) return false;
+    Trie trie;
+    trie.insert("gulshan-e-iqbal", 0, "Gulshan-e-Iqbal");
+    trie.insert("gulistan-e-johar", 1, "Gulistan-e-Johar");
+    trie.insert("gulberg", 2, "Gulberg");
+    trie.insert("clifton", 3, "Clifton");
+    title = "Trie case " + to_string(caseNo) + ": prefix \"" + prefixes[caseNo - 1] + "\" in Gulshan-e-Iqbal, Gulistan-e-Johar, Gulberg, Clifton";
+    TrieMatch results[5];
+    trie.startsWith(prefixes[caseNo - 1], results, 5, &log);
     return true;
 }
 

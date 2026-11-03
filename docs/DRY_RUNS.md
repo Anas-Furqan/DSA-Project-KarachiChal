@@ -194,7 +194,7 @@ Test: `queue_case3_empty_and_single`
 
 ## 4. Trie (area search)
 
-Stored words: `gulshan-e-iqbal`, `gulistan-e-johar`, `gulberg`, `clifton`. Each node has 40 child slots: a-z, 0-9, space, `-`, `.` and `'`.
+Stored words: `gulshan-e-iqbal`, `gulistan-e-johar`, `gulberg`, `clifton`. Learning Mode → **Trie** → *Dry run → Use small example* replays the three cases below; the step tables are recorded by the real `Trie::startsWith` (test `learn_trie_examples`). Each node has 40 child slots: a-z, 0-9, space, `-`, `.` and `'`.
 
 ### Trie case 1: prefix "gul"
 Test: `trie_case1_shared_prefix`
@@ -209,12 +209,46 @@ Then a DFS below the prefix node visits the children in alphabet order: `b` (gul
 
 **Expected output:** `Gulberg`, `Gulistan-e-Johar`, `Gulshan-e-Iqbal` (3 results, limit 5).
 
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | Start at the root. |
+| 2 | 3 | 'g' child index 6. |
+| 3 | 5 | Move down to 'g'. |
+| 4 | 3 | 'u' child index 20. |
+| 5 | 5 | Move down to 'u'. |
+| 6 | 3 | 'l' child index 11. |
+| 7 | 5 | Move down to 'l'. |
+| 8 | 7 | The prefix is done. Every name below this node starts with "gul": DFS in alphabet order. |
+| 9 | 6 | This node ends a word: add "Gulberg" (result 1). |
+| 10 | 6 | This node ends a word: add "Gulistan-e-Johar" (result 2). |
+| 11 | 6 | This node ends a word: add "Gulshan-e-Iqbal" (result 3). |
+| 12 | 8 | Return 3 names. |
+
 ### Trie case 2: prefix "CLIF" (upper case)
 Test: `trie_case2_case_insensitive`
 
 `indexOf` turns `C` into `c`, so the walk is c(2) → l(11) → i(8) → f(5). The DFS finds `clifton`.
 
 **Expected output:** 1 result, `Clifton`. `contains("Clif")` is false because that node is not the end of a word.
+
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | Start at the root. |
+| 2 | 3 | 'C' becomes 'c', child index 2. |
+| 3 | 5 | Move down to 'c'. |
+| 4 | 3 | 'L' becomes 'l', child index 11. |
+| 5 | 5 | Move down to 'l'. |
+| 6 | 3 | 'I' becomes 'i', child index 8. |
+| 7 | 5 | Move down to 'i'. |
+| 8 | 3 | 'F' becomes 'f', child index 5. |
+| 9 | 5 | Move down to 'f'. |
+| 10 | 7 | The prefix is done. Every name below this node starts with "CLIF": DFS in alphabet order. |
+| 11 | 6 | This node ends a word: add "Clifton" (result 1). |
+| 12 | 8 | Return 1 name. |
 
 ### Trie case 3: prefix "gux" (no match)
 Test: `trie_case3_no_match`
@@ -226,6 +260,18 @@ Test: `trie_case3_no_match`
 | 3 | x | **no**, walk stops |
 
 **Expected output:** 0 results and `matchedLength("gux") = 2`. The inspector shows the matched part "gu".
+
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | Start at the root. |
+| 2 | 3 | 'g' child index 6. |
+| 3 | 5 | Move down to 'g'. |
+| 4 | 3 | 'u' child index 20. |
+| 5 | 5 | Move down to 'u'. |
+| 6 | 3 | 'x' child index 23. |
+| 7 | 4 | No child 'x' here: no area starts with "gux". Matched 2 of 3 letters. |
 
 ## 5. AVL Tree (leaderboard)
 

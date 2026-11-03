@@ -26,5 +26,8 @@ bool exampleAvlCase(int caseNo, StepLog& log, string& title);
 // BFS from A on the section 1 graph: case 1 within 2 hops (like surge), case 2 with no limit.
 bool exampleBfsCase(int caseNo, StepLog& log, string& title);
 
+// Trie cases from DRY_RUNS.md section 4: 1 "gul", 2 "CLIF", 3 "gux".
+bool exampleTrieCase(int caseNo, StepLog& log, string& title);
+
 // Nearby driver search from DRY_RUNS.md section 6: pickup A on the example graph.
 void exampleNearbyCase(StepLog& log, string& title);

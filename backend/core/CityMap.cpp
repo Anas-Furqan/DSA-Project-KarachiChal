@@ -184,10 +184,10 @@ bool CityMap::loadFromJsonText(string text, string& error) {
     return true;
 }
 
-int CityMap::search(string query, TrieMatch results[], int limit, DSTrace* trace) const {
+int CityMap::search(string query, TrieMatch results[], int limit, DSTrace* trace, StepLog* log) const {
     string q = normalize(query);
     if (q.empty() || (int)q.size() > MAX_QUERY_LENGTH) return 0;
-    int found = nameTrie.startsWith(q, results, limit);
+    int found = nameTrie.startsWith(q, results, limit, log);
     if (trace) {
         trace->add("Trie", "startsWith", "O(L + k)",
                    "Prefix \"" + q + "\" matched " + to_string(nameTrie.matchedLength(q)) + "/" + to_string(q.size()) +

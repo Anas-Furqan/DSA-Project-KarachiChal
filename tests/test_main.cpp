@@ -369,6 +369,19 @@ void testLearnBfsExamples() {
     CHECK(!exampleBfsCase(3, none, title));
 }
 
+// Learning Mode trie examples: the walks and results of DRY_RUNS.md section 4
+void testLearnTrieExamples() {
+    string title;
+    StepLog gul;
+    CHECK(exampleTrieCase(1, gul, title) && gul.size() == 12 && lastStepHas(gul, "Return 3 names"));
+    StepLog clif;
+    CHECK(exampleTrieCase(2, clif, title) && clif.size() == 12 && lastStepHas(clif, "Return 1 name"));
+    StepLog gux;
+    CHECK(exampleTrieCase(3, gux, title) && gux.size() == 7 && lastStepHas(gux, "Matched 2 of 3 letters"));
+    StepLog none;
+    CHECK(!exampleTrieCase(4, none, title));
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1864,6 +1877,7 @@ int main() {
     runTest("learn_heap_examples", testLearnHeapExamples);
     runTest("learn_avl_examples", testLearnAvlExamples);
     runTest("learn_bfs_examples", testLearnBfsExamples);
+    runTest("learn_trie_examples", testLearnTrieExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

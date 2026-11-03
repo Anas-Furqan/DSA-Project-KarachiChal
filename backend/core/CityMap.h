@@ -24,7 +24,7 @@ public:
     bool isValidArea(int id) const;
     string areaName(int id) const;
     int findAreaByName(string name) const;
-    int search(string query, TrieMatch results[], int limit, DSTrace* trace = NULL) const;
+    int search(string query, TrieMatch results[], int limit, DSTrace* trace = NULL, StepLog* log = NULL) const;
 
     static string normalize(string s);
     void clear();

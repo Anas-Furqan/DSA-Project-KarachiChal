@@ -364,3 +364,32 @@ void ApiServer::getLearnBfs(const Request& req, Response& res) {
     trace.add("BFS", "dryRun", "O(V+E)", to_string(log.size()) + " BFS steps recorded");
     sendOk(res, data, trace);
 }
+
+void ApiServer::getLearnTrie(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    string input;
+    if (example) {
+        int caseNo = 1;
+        if (!readCase(req, 3, caseNo, res)) return;
+        exampleTrieCase(caseNo, log, input);
+        input += " (docs/DRY_RUNS.md section 4)";
+    } else {
+        string prefix = paramOrEmpty(req, "prefix");
+        if (prefix.empty() || prefix.size() > 30) {
+            sendError(res, 400, "INVALID_FIELD", "Type a prefix of 1 to 30 letters");
+            return;
+        }
+        TrieMatch results[5];
+        int found = sys.map().search(prefix, results, 5, NULL, &log);
+        input = "Live: the " + to_string(sys.map().areaCount()) + " Karachi area names, prefix \"" + prefix + "\", " + to_string(found) + " found";
+    }
+    json data;
+    data["example"] = example;
+    data["input"] = input;
+    data["steps"] = stepsJson(log);
+    DSTrace trace;
+    trace.add("Trie", "dryRun", "O(L + k)", to_string(log.size()) + " trie steps recorded");
+    sendOk(res, data, trace);
+}
