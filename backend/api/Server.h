@@ -111,6 +111,9 @@ private:
     void getLearnBfs(const httplib::Request& req, httplib::Response& res);
     void getLearnTrie(const httplib::Request& req, httplib::Response& res);
     void getLearnHash(const httplib::Request& req, httplib::Response& res);
+    void getLearnQueue(const httplib::Request& req, httplib::Response& res);
+    void getLearnStack(const httplib::Request& req, httplib::Response& res);
+    void getLearnList(const httplib::Request& req, httplib::Response& res);
     void getSnapshot(const httplib::Request& req, httplib::Response& res);
     void getTraceLog(const httplib::Request& req, httplib::Response& res);
     nlohmann::json heapSnapshot();

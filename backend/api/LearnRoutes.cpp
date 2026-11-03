@@ -433,3 +433,134 @@ void ApiServer::getLearnHash(const Request& req, Response& res) {
     trace.add("HashTable", "dryRun", "O(1) avg", to_string(log.size()) + " hash steps recorded");
     sendOk(res, data, trace);
 }
+
+string rideName(RideSystem& sys, int rideId) {
+    Ride* r = sys.findRide(rideId);
+    if (r == NULL) return "#" + to_string(rideId);
+    return "#" + to_string(rideId) + " " + sys.map().areaName(r->pickup) + " to " + sys.map().areaName(r->drop);
+}
+
+json linearJson(const StepLog& log, string input, bool example) {
+    json data;
+    data["example"] = example;
+    data["input"] = input;
+    data["steps"] = stepsJson(log);
+    return data;
+}
+
+// live queues are rebuilt by enqueueing their items in order, so the dry run shows how they grew
+void ApiServer::getLearnQueue(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    string kind = paramOrEmpty(req, "kind");
+    if (kind != "approvals" && kind != "requests") {
+        sendError(res, 400, "INVALID_FIELD", "kind must be approvals or requests");
+        return;
+    }
+    StepLog log;
+    string input;
+    if (example) {
+        int caseNo = kind == "approvals" ? 4 : 1;
+        if (kind == "requests" && !readCase(req, 3, caseNo, res)) return;
+        exampleQueueCase(caseNo, log, input);
+        input += kind == "approvals" ? " (docs/DRY_RUNS.md section 8)" : " (docs/DRY_RUNS.md section 3)";
+    } else {
+        const LinkedQueue& live = kind == "approvals" ? sys.accounts().pendingDrivers() : sys.searchingQueue();
+        if (live.isEmpty()) {
+            sendError(res, 404, "NO_LIVE_DATA", kind == "approvals" ? "No driver is waiting for approval. Register one, or use the small example."
+                                                                 : "No request is searching right now. Request a ride, or use the small example.");
+            return;
+        }
+        LinkedQueue copy;
+        copy.setStepLog(&log);
+        for (QueueNode* q = live.getFront(); q != NULL; q = q->next) {
+            if (kind == "approvals") {
+                Driver* d = sys.accounts().findDriver(q->value);
+                log.setName(q->value, d != NULL ? d->name : "#" + to_string(q->value));
+            } else {
+                log.setName(q->value, rideName(sys, q->value));
+            }
+            copy.enqueue(q->value);
+        }
+        input = string(kind == "approvals" ? "Live approval queue: " : "Live searching requests: ") + to_string(live.size()) + " waiting, oldest at the front";
+    }
+    DSTrace trace;
+    trace.add("LinkedQueue", "dryRun", "O(1) per step", to_string(log.size()) + " queue steps recorded");
+    sendOk(res, linearJson(log, input, example), trace);
+}
+
+void ApiServer::getLearnStack(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    string input;
+    if (example) {
+        exampleStackCase(log, input);
+        input += " (docs/DRY_RUNS.md section 7)";
+    } else {
+        const Stack& live = sys.undoStack();
+        if (live.isEmpty()) {
+            sendError(res, 404, "NO_LIVE_DATA", "No road change can be undone right now. Change a road in Admin, or use the small example.");
+            return;
+        }
+        const Graph& g = sys.map().graph();
+        for (int i = 0; i < g.roadCount(); i++) {
+            const Road& r = g.getRoad(i);
+            log.setName(r.id, g.getNode(r.from).name + " - " + g.getNode(r.to).name);
+        }
+        // pushed again from the bottom, so the steps show the order the admin made the changes
+        int n = live.size();
+        RoadChange* changes = new RoadChange[n];
+        int k = n;
+        for (StackNode* s = live.getTop(); s != NULL; s = s->next) changes[--k] = s->data;
+        Stack copy;
+        copy.setStepLog(&log);
+        for (int i = 0; i < n; i++) copy.push(changes[i]);
+        delete[] changes;
+        RoadChange top;
+        copy.pop(top);
+        input = "Live undo stack: " + to_string(n) + " road changes; the last step is what Undo would do now";
+    }
+    DSTrace trace;
+    trace.add("Stack", "dryRun", "O(1) per step", to_string(log.size()) + " stack steps recorded");
+    sendOk(res, linearJson(log, input, example), trace);
+}
+
+void ApiServer::getLearnList(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    string input;
+    if (example) {
+        exampleListCase(log, input);
+        input += " (docs/DRY_RUNS.md section 11)";
+    } else {
+        const Accounts& accounts = sys.accounts();
+        Rider* best = NULL;
+        for (int i = 0; i < accounts.riderCount(); i++) {
+            Rider* r = accounts.riderAt(i);
+            if (best == NULL || r->history.size() > best->history.size()) best = r;
+        }
+        if (best == NULL || best->history.isEmpty()) {
+            sendError(res, 404, "NO_LIVE_DATA", "No rider has a ride yet. Book a ride, or use the small example.");
+            return;
+        }
+        // rebuilt oldest first with pushFront, then read from the head like the "My rides" page
+        int n = best->history.size();
+        int* ids = new int[n];
+        int k = n;
+        for (ListNode* p = best->history.getHead(); p != NULL; p = p->next) {
+            ids[--k] = p->value;
+            log.setName(p->value, rideName(sys, p->value));
+        }
+        LinkedList copy;
+        copy.setStepLog(&log);
+        for (int i = 0; i < n; i++) copy.pushFront(ids[i]);
+        copy.traverse(ids, n);
+        delete[] ids;
+        input = "Live: " + best->name + "'s ride history (" + to_string(n) + (n == 1 ? " ride)" : " rides)");
+    }
+    DSTrace trace;
+    trace.add("LinkedList", "dryRun", "O(1) per step", to_string(log.size()) + " list steps recorded");
+    sendOk(res, linearJson(log, input, example), trace);
+}

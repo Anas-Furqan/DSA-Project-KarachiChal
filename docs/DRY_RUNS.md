@@ -155,6 +155,8 @@ Learning Mode → **Min-Heap (event scheduler)** → *Use small example* replays
 
 ## 3. Linked Queue (waiting requests)
 
+Learning Mode → **Queue (searching requests)** → *Dry run → Use small example* replays cases 1 to 3, and **Queue (driver approvals)** replays section 8. The steps are recorded by the real `LinkedQueue` (test `learn_linear_examples`).
+
 ### Queue case 1: plain FIFO
 Test: `queue_case1_fifo`
 
@@ -167,6 +169,20 @@ Test: `queue_case1_fifo`
 | enqueue 40 | 30 → 40 | |
 | dequeue | 40 | 30 |
 | dequeue | (empty) | 40 |
+
+Steps on screen:
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 3 | 10 | enqueue 10. The queue was empty, so it is both front and rear. |
+| 2 | 3 | 10 → 20 | enqueue 20. Linked after the old rear; rear moves to it. |
+| 3 | 3 | 10 → 20 → 30 | enqueue 30. Linked after the old rear; rear moves to it. |
+| 4 | 4 | 20 → 30 | dequeue returns 10 from the front; front moves to the next node. |
+| 5 | 4 | 30 | dequeue returns 20 from the front; front moves to the next node. |
+| 6 | 3 | 30 → 40 | enqueue 40. Linked after the old rear; rear moves to it. |
+| 7 | 4 | 40 | dequeue returns 30 from the front; front moves to the next node. |
+| 8 | 4 | (empty) | dequeue returns 40 from the front; front moves to the next node. |
+| 9 | 5 | (empty) | The queue is now empty, so rear is set to null too. |
 
 ### Queue case 2: cancellation with removeById
 Test: `queue_case2_cancel_by_id`
@@ -181,6 +197,27 @@ Test: `queue_case2_cancel_by_id`
 
 **Expected output:** front-to-rear walk gives 101, 103, 105.
 
+Steps on screen:
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 3 | 101 | enqueue 101. The queue was empty, so it is both front and rear. |
+| 2 | 3 | 101 → 102 | enqueue 102. Linked after the old rear; rear moves to it. |
+| 3 | 3 | 101 → 102 → 103 | enqueue 103. Linked after the old rear; rear moves to it. |
+| 4 | 3 | 101 → 102 → 103 → 104 | enqueue 104. Linked after the old rear; rear moves to it. |
+| 5 | 6 | 101 → 102 → 103 → 104 | removeById 102: 101 is not it, keep it as prev and move on. |
+| 6 | 6 | 101 → 102 → 103 → 104 | removeById 102: found it at position 2. |
+| 7 | 7 | 101 → 103 → 104 | Unlink 102: prev.next skips over it. |
+| 8 | 6 | 101 → 103 → 104 | removeById 102: 101 is not it, keep it as prev and move on. |
+| 9 | 6 | 101 → 103 → 104 | removeById 102: 103 is not it, keep it as prev and move on. |
+| 10 | 6 | 101 → 103 → 104 | removeById 102: 104 is not it, keep it as prev and move on. |
+| 11 | 6 | 101 → 103 → 104 | removeById 102: reached the end, it is not in the queue (returns false). |
+| 12 | 6 | 101 → 103 → 104 | removeById 104: 101 is not it, keep it as prev and move on. |
+| 13 | 6 | 101 → 103 → 104 | removeById 104: 103 is not it, keep it as prev and move on. |
+| 14 | 6 | 101 → 103 → 104 | removeById 104: found it at position 3. |
+| 15 | 7 | 101 → 103 | Unlink 104: prev.next skips over it; it was the rear, so rear moves back. |
+| 16 | 3 | 101 → 103 → 105 | enqueue 105. Linked after the old rear; rear moves to it. |
+
 ### Queue case 3: empty and single element
 Test: `queue_case3_empty_and_single`
 
@@ -191,6 +228,19 @@ Test: `queue_case3_empty_and_single`
 | removeById 5 on empty | `false` |
 | enqueue 5, removeById 5 | queue empty again, `front = rear = NULL` |
 | enqueue 6, dequeue | returns 6, `getFront()` is NULL |
+
+Steps on screen:
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 4 | (empty) | dequeue: front is null, there is nothing to return (false). |
+| 2 | 6 | (empty) | removeById 5: reached the end, it is not in the queue (returns false). |
+| 3 | 3 | 5 | enqueue 5. The queue was empty, so it is both front and rear. |
+| 4 | 6 | 5 | removeById 5: found it at position 1. |
+| 5 | 7 | (empty) | Unlink 5: it was the front, so front moves on; it was the rear, so rear moves back. |
+| 6 | 3 | 6 | enqueue 6. The queue was empty, so it is both front and rear. |
+| 7 | 4 | (empty) | dequeue returns 6 from the front; front moves to the next node. |
+| 8 | 5 | (empty) | The queue is now empty, so rear is set to null too. |
 
 ## 4. Trie (area search)
 
@@ -601,6 +651,21 @@ Test: `accounts_approval_queue`
 | 2 | approve Omar (`removeById` from the middle) | Bilal → Usman |
 | 3 | reject Bilal (front) | Usman |
 | 4 | approve Omar again | `NOT_PENDING`, queue unchanged |
+
+Steps on screen (approve Omar again is a `removeById` that finds nothing, so the queue is unchanged):
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 3 | Bilal | enqueue Bilal. The queue was empty, so it is both front and rear. |
+| 2 | 3 | Bilal → Omar | enqueue Omar. Linked after the old rear; rear moves to it. |
+| 3 | 3 | Bilal → Omar → Usman | enqueue Usman. Linked after the old rear; rear moves to it. |
+| 4 | 6 | Bilal → Omar → Usman | removeById Omar: Bilal is not it, keep it as prev and move on. |
+| 5 | 6 | Bilal → Omar → Usman | removeById Omar: found it at position 2. |
+| 6 | 7 | Bilal → Usman | Unlink Omar: prev.next skips over it. |
+| 7 | 6 | Bilal → Usman | removeById Bilal: found it at position 1. |
+| 8 | 7 | Usman | Unlink Bilal: it was the front, so front moves on. |
+| 9 | 6 | Usman | removeById Omar: Usman is not it, keep it as prev and move on. |
+| 10 | 6 | Usman | removeById Omar: reached the end, it is not in the queue (returns false). |
 
 ## 9. BFS (surge zones)
 

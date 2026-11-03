@@ -5,6 +5,9 @@
 #include "core/HeapPicks.h"
 #include "ds/AVLTree.h"
 #include "ds/HashTable.h"
+#include "ds/LinkedList.h"
+#include "ds/LinkedQueue.h"
+#include "ds/Stack.h"
 #include "ds/Trie.h"
 
 using namespace std;
@@ -183,6 +186,95 @@ void exampleHashCase(StepLog& log, string& title) {
     int value = 0;
     table.find("03005555555", value);
     table.find("03009999999", value);
+}
+
+bool exampleQueueCase(int caseNo, StepLog& log, string& title) {
+    LinkedQueue q;
+    q.setStepLog(&log);
+    int out = 0;
+    if (caseNo == 1) {
+        title = "Queue case 1: plain FIFO";
+        q.enqueue(10);
+        q.enqueue(20);
+        q.enqueue(30);
+        q.dequeue(out);
+        q.dequeue(out);
+        q.enqueue(40);
+        q.dequeue(out);
+        q.dequeue(out);
+    } else if (caseNo == 2) {
+        title = "Queue case 2: cancellation with removeById";
+        for (int id = 101; id <= 104; id++) q.enqueue(id);
+        q.removeById(102);
+        q.removeById(102);
+        q.removeById(104);
+        q.enqueue(105);
+    } else if (caseNo == 3) {
+        title = "Queue case 3: empty and single element";
+        q.dequeue(out);
+        q.removeById(5);
+        q.enqueue(5);
+        q.removeById(5);
+        q.enqueue(6);
+        q.dequeue(out);
+    } else if (caseNo == 4) {
+        title = "Approval queue: Bilal, Omar and Usman register; approve Omar, reject Bilal";
+        string names[3] = {"Bilal", "Omar", "Usman"};
+        for (int i = 0; i < 3; i++) log.setName(i + 1, names[i]);
+        for (int i = 1; i <= 3; i++) q.enqueue(i);
+        q.removeById(2);
+        q.removeById(1);
+        q.removeById(2);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// the graph and the undo stack change together, like RideSystem::changeRoad and undoRoad
+void exampleStackCase(StepLog& log, string& title) {
+    title = "Stack case 1: block D-E and B-D, then undo three times";
+    Graph g;
+    buildExampleGraph(g);
+    for (int i = 0; i < g.roadCount(); i++) {
+        const Road& r = g.getRoad(i);
+        log.setName(r.id, g.getNode(r.from).name + "-" + g.getNode(r.to).name);
+    }
+    Stack undo;
+    undo.setStepLog(&log);
+    int blocks[2][2] = {{3, 4}, {1, 3}};
+    for (int i = 0; i < 2; i++) {
+        int roadId = g.findRoad(blocks[i][0], blocks[i][1]);
+        RoadChange c;
+        c.roadId = roadId;
+        c.oldTraffic = 1;
+        c.oldBlocked = false;
+        c.newTraffic = 1;
+        c.newBlocked = true;
+        undo.push(c);
+        g.setBlocked(blocks[i][0], blocks[i][1], true);
+    }
+    PathResult p = Dijkstra::shortestPath(g, 0, 5);
+    undo.record(STACK_LINE_RESTORE, "With both roads blocked, A to F is now " + stepNum(p.distance) + " km (A C E F).", -1);
+    RoadChange c;
+    for (int i = 0; i < 3; i++) {
+        if (!undo.pop(c)) continue;
+        const Road& r = g.getRoad(c.roadId);
+        g.setBlocked(r.from, r.to, c.oldBlocked);
+        p = Dijkstra::shortestPath(g, 0, 5);
+        undo.record(STACK_LINE_RESTORE, "Put " + log.nameOf(c.roadId) + " back to open. A to F is now " + stepNum(p.distance) + " km.", -1);
+    }
+}
+
+void exampleListCase(StepLog& log, string& title) {
+    title = "List case 1: Ali's ride history, three rides, read newest first";
+    string rides[3] = {"#1001 Saddar to Clifton", "#1002 Clifton to Gulberg", "#1003 Gulberg to Saddar"};
+    for (int i = 0; i < 3; i++) log.setName(1001 + i, rides[i]);
+    LinkedList history;
+    history.setStepLog(&log);
+    for (int i = 0; i < 3; i++) history.pushFront(1001 + i);
+    int out[3];
+    history.traverse(out, 3);
 }
 
 void exampleNearbyCase(StepLog& log, string& title) {

@@ -395,6 +395,25 @@ void testLearnHashExample() {
     CHECK(rehashSteps == 2);
 }
 
+// Learning Mode queue, stack and list examples (DRY_RUNS.md sections 3, 7, 8 and 11)
+void testLearnLinearExamples() {
+    int sizes[4] = {9, 16, 8, 10};
+    string ends[4] = {"rear is set to null", "enqueue 105", "rear is set to null", "not in the queue"};
+    string title;
+    for (int c = 1; c <= 4; c++) {
+        StepLog log;
+        CHECK(exampleQueueCase(c, log, title) && log.size() == sizes[c - 1] && lastStepHas(log, ends[c - 1]));
+    }
+    StepLog none;
+    CHECK(!exampleQueueCase(5, none, title));
+    StepLog stack;
+    exampleStackCase(stack, title);
+    CHECK(stack.size() == 8 && lastStepHas(stack, "nothing to undo"));
+    StepLog list;
+    exampleListCase(list, title);
+    CHECK(list.size() == 7 && list.getHead()->next->next->cells[0].label == "#1003 Gulberg to Saddar");
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1892,6 +1911,7 @@ int main() {
     runTest("learn_bfs_examples", testLearnBfsExamples);
     runTest("learn_trie_examples", testLearnTrieExamples);
     runTest("learn_hash_example", testLearnHashExample);
+    runTest("learn_linear_examples", testLearnLinearExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

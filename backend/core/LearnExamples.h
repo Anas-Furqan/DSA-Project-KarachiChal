@@ -32,5 +32,14 @@ bool exampleTrieCase(int caseNo, StepLog& log, string& title);
 // Hash table case from DRY_RUNS.md section 10: four phones, a collision, a rehash, an update and two finds.
 void exampleHashCase(StepLog& log, string& title);
 
+// Queue cases: 1 to 3 from DRY_RUNS.md section 3, 4 = the approval queue of section 8.
+bool exampleQueueCase(int caseNo, StepLog& log, string& title);
+
+// Stack case 1 from DRY_RUNS.md section 7: block D-E and B-D, then undo three times.
+void exampleStackCase(StepLog& log, string& title);
+
+// Linked list case from DRY_RUNS.md section 11: three rides pushed at the front, then read.
+void exampleListCase(StepLog& log, string& title);
+
 // Nearby driver search from DRY_RUNS.md section 6: pickup A on the example graph.
 void exampleNearbyCase(StepLog& log, string& title);
