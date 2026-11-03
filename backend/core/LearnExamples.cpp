@@ -1,5 +1,6 @@
 #include "core/LearnExamples.h"
 
+#include "core/BFS.h"
 #include "core/Dijkstra.h"
 #include "core/HeapPicks.h"
 #include "ds/AVLTree.h"
@@ -136,6 +137,21 @@ bool exampleAvlCase(int caseNo, StepLog& log, string& title) {
     int ratings[8];
     int ids[8];
     tree.rangeQuery(400, 450, ratings, ids, 8);
+    return true;
+}
+
+bool exampleBfsCase(int caseNo, StepLog& log, string& title) {
+    if (caseNo != 1 && caseNo != 2) return false;
+    Graph g;
+    buildExampleGraph(g);
+    int hops[MAX_NODES];
+    if (caseNo == 1) {
+        title = "BFS case 1: from A, at most 2 hops (what surge uses)";
+        BFS::hopsFrom(g, 0, 2, hops, NULL, &log);
+    } else {
+        title = "BFS case 2: from A, no hop limit";
+        BFS::hopsFrom(g, 0, -1, hops, NULL, &log);
+    }
     return true;
 }
 

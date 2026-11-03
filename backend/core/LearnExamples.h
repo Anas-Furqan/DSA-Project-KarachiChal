@@ -23,5 +23,8 @@ bool exampleBidCase(int caseNo, StepLog& log, string& title);
 // AVL cases from DRY_RUNS.md section 5: 1 RR, 2 LL, 3 LR, 4 RL, 5 range query 4.00 to 4.50.
 bool exampleAvlCase(int caseNo, StepLog& log, string& title);
 
+// BFS from A on the section 1 graph: case 1 within 2 hops (like surge), case 2 with no limit.
+bool exampleBfsCase(int caseNo, StepLog& log, string& title);
+
 // Nearby driver search from DRY_RUNS.md section 6: pickup A on the example graph.
 void exampleNearbyCase(StepLog& log, string& title);

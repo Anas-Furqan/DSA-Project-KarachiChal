@@ -3,7 +3,9 @@
 #include <cstdlib>
 
 #include "api/Server.h"
+#include "core/BFS.h"
 #include "core/LearnExamples.h"
+#include "core/SurgeEngine.h"
 
 using namespace std;
 
@@ -329,5 +331,36 @@ void ApiServer::getLearnAvl(const Request& req, Response& res) {
     data["steps"] = stepsJson(log);
     DSTrace trace;
     trace.add("AVLTree", "dryRun", "O(log n) per insert", to_string(log.size()) + " tree steps recorded");
+    sendOk(res, data, trace);
+}
+
+void ApiServer::getLearnBfs(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    json data;
+    if (example) {
+        int caseNo = 1;
+        if (!readCase(req, 2, caseNo, res)) return;
+        string title;
+        exampleBfsCase(caseNo, log, title);
+        Graph g;
+        buildExampleGraph(g);
+        data = graphJson(g);
+        data["input"] = title + " (docs/DRY_RUNS.md)";
+    } else {
+        int area = 0;
+        if (!paramOrEmpty(req, "area").empty() && !readIntParam(req, "area", area, res)) return;
+        if (!checkArea(sys.map(), area, "area", res)) return;
+        int hops[MAX_NODES];
+        int reached = BFS::hopsFrom(sys.map().graph(), area, SURGE_HOPS, hops, NULL, &log);
+        data = graphJson(sys.map().graph());
+        data["input"] = "Live map: surge area around " + sys.map().areaName(area) + ", " + to_string(SURGE_HOPS) + " hops, " +
+                        to_string(reached) + " areas reached";
+    }
+    data["example"] = example;
+    data["steps"] = stepsJson(log);
+    DSTrace trace;
+    trace.add("BFS", "dryRun", "O(V+E)", to_string(log.size()) + " BFS steps recorded");
     sendOk(res, data, trace);
 }

@@ -555,3 +555,63 @@ Test: `accounts_approval_queue`
 | 2 | approve Omar (`removeById` from the middle) | Bilal → Usman |
 | 3 | reject Bilal (front) | Usman |
 | 4 | approve Omar again | `NOT_PENDING`, queue unchanged |
+
+## 9. BFS (surge zones)
+
+Surge counts waiting riders and free drivers within **2 hops** (roads) of an area, not within some km. BFS visits areas in rings of hops using a Linked Queue. It uses the section 1 graph; blocked roads are skipped.
+
+Learning Mode → **BFS** → *Dry run → Use small example* replays both cases (recorded by the real `BFS::hopsFrom`). Line numbers refer to:
+
+```
+1  hops[all] = −1;  hops[src] = 0;  enqueue src
+2  while queue is not empty:
+3      u = dequeue()
+4      if hops[u] == maxHops: continue
+5      for each open road (u, v):
+6          if hops[v] == −1:
+7              hops[v] = hops[u] + 1;  enqueue v
+```
+
+Tests: `bfs_hops_and_reachability`, `bfs_blocked_roads_disconnect`, `surge_bfs_two_hops`, `learn_bfs_examples`.
+
+### BFS case 1: from A, at most 2 hops
+
+| Step | Line | hops A B C D E F | Queue (front → rear) | What happens |
+|---|---|---|---|---|
+| 1 | 1 | 0 – – – – – | A | hops[A] = 0, enqueue A. |
+| 2 | 3 | 0 – – – – – | (empty) | Dequeue A (0 hops). |
+| 3 | 7 | 0 1 – – – – | B | B is new: hops = 1, enqueue it. |
+| 4 | 7 | 0 1 1 – – – | B → C | C is new: hops = 1, enqueue it. |
+| 5 | 3 | 0 1 1 – – – | C | Dequeue B (1 hop). |
+| 6 | 7 | 0 1 1 2 – – | C → D | D is new: hops = 2, enqueue it. |
+| 7 | 3 | 0 1 1 2 – – | D | Dequeue C (1 hop). |
+| 8 | 7 | 0 1 1 2 2 – | D → E | E is new: hops = 2, enqueue it. |
+| 9 | 3 | 0 1 1 2 2 – | E | Dequeue D (2 hops). |
+| 10 | 4 | 0 1 1 2 2 – | E | D is already 2 hops away, so its roads are not followed. |
+| 11 | 3 | 0 1 1 2 2 – | (empty) | Dequeue E (2 hops). |
+| 12 | 4 | 0 1 1 2 2 – | (empty) | E is already 2 hops away, so its roads are not followed. |
+| 13 | 2 | 0 1 1 2 2 – | (empty) | The queue is empty: 5 areas reached. |
+
+**Expected output:** A 0, B 1, C 1, D 2, E 2. F is 3 hops away, so it is not counted for A's surge.
+
+### BFS case 2: from A, no hop limit
+
+| Step | Line | hops A B C D E F | Queue (front → rear) | What happens |
+|---|---|---|---|---|
+| 1 | 1 | 0 – – – – – | A | hops[A] = 0, enqueue A. |
+| 2 | 3 | 0 – – – – – | (empty) | Dequeue A (0 hops). |
+| 3 | 7 | 0 1 – – – – | B | B is new: hops = 1, enqueue it. |
+| 4 | 7 | 0 1 1 – – – | B → C | C is new: hops = 1, enqueue it. |
+| 5 | 3 | 0 1 1 – – – | C | Dequeue B (1 hop). |
+| 6 | 7 | 0 1 1 2 – – | C → D | D is new: hops = 2, enqueue it. |
+| 7 | 3 | 0 1 1 2 – – | D | Dequeue C (1 hop). |
+| 8 | 7 | 0 1 1 2 2 – | D → E | E is new: hops = 2, enqueue it. |
+| 9 | 3 | 0 1 1 2 2 – | E | Dequeue D (2 hops). |
+| 10 | 7 | 0 1 1 2 2 3 | E → F | F is new: hops = 3, enqueue it. |
+| 11 | 3 | 0 1 1 2 2 3 | F | Dequeue E (2 hops). |
+| 12 | 6 | 0 1 1 2 2 3 | F | Every open road from E leads to an area already seen. |
+| 13 | 3 | 0 1 1 2 2 3 | (empty) | Dequeue F (3 hops). |
+| 14 | 6 | 0 1 1 2 2 3 | (empty) | Every open road from F leads to an area already seen. |
+| 15 | 2 | 0 1 1 2 2 3 | (empty) | The queue is empty: 6 areas reached. |
+
+**Expected output:** A 0, B 1, C 1, D 2, E 2, F 3. `isReachable(A, F)` uses this run.

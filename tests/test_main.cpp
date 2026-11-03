@@ -358,6 +358,17 @@ void testLearnAvlExamples() {
     CHECK(!exampleAvlCase(6, none, title));
 }
 
+// Learning Mode BFS examples: the hop limit stops at D and E, without it F is 3 hops away
+void testLearnBfsExamples() {
+    string title;
+    StepLog limited;
+    CHECK(exampleBfsCase(1, limited, title) && limited.size() == 13 && lastStepHas(limited, "5 areas reached"));
+    StepLog full;
+    CHECK(exampleBfsCase(2, full, title) && full.size() == 15 && lastStepHas(full, "6 areas reached"));
+    StepLog none;
+    CHECK(!exampleBfsCase(3, none, title));
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1852,6 +1863,7 @@ int main() {
     runTest("learn_dijkstra_examples", testLearnDijkstraExamples);
     runTest("learn_heap_examples", testLearnHeapExamples);
     runTest("learn_avl_examples", testLearnAvlExamples);
+    runTest("learn_bfs_examples", testLearnBfsExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);
