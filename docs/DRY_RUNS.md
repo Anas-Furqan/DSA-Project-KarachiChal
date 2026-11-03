@@ -794,3 +794,30 @@ The table starts with 4 buckets. Hashes: 03001111111 → 3501846869, 03005555555
 | 31 | 3 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | End of the chain: the key is not here. |
 
 **Expected output:** after the rehash the table has 8 buckets with one key each in buckets 1, 5, 6 and 7. The update keeps the size at 4. `find("03005555555")` returns 2. `find("03009999999")` lands in bucket 5, compares with 03001111111 and returns not found.
+
+## 11. Linked List (ride history, notifications)
+
+Every new ride and notification is added with `pushFront`, so reading from the head gives newest first without sorting. Learning Mode → **Linked List** → *Use small example* replays this case, recorded by the real `LinkedList` (tests `list_push_front_newest_first`, `learn_linear_examples`). Line numbers refer to:
+
+```
+1  pushFront(value):
+2      node = new Node(value)
+3      node.next = head
+4      head = node;  size++
+5  traverse():
+6      for (p = head; p != null; p = p.next): visit p.value
+```
+
+### List case 1: three rides, read newest first
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 4 | #1001 Saddar to Clifton | pushFront #1001 Saddar to Clifton: the new node points to the old head and becomes the head. |
+| 2 | 4 | #1002 Clifton to Gulberg → #1001 Saddar to Clifton | pushFront #1002 Clifton to Gulberg: the new node points to the old head and becomes the head. |
+| 3 | 4 | #1003 Gulberg to Saddar → #1002 Clifton to Gulberg → #1001 Saddar to Clifton | pushFront #1003 Gulberg to Saddar: the new node points to the old head and becomes the head. |
+| 4 | 6 | #1003 Gulberg to Saddar → #1002 Clifton to Gulberg → #1001 Saddar to Clifton | Visit #1003 Gulberg to Saddar (1 of 3), then follow next. |
+| 5 | 6 | #1003 Gulberg to Saddar → #1002 Clifton to Gulberg → #1001 Saddar to Clifton | Visit #1002 Clifton to Gulberg (2 of 3), then follow next. |
+| 6 | 6 | #1003 Gulberg to Saddar → #1002 Clifton to Gulberg → #1001 Saddar to Clifton | Visit #1001 Saddar to Clifton (3 of 3), then follow next. |
+| 7 | 6 | #1003 Gulberg to Saddar → #1002 Clifton to Gulberg → #1001 Saddar to Clifton | p is null: the end of the list. Newest first, without any sorting. |
+
+**Expected output:** #1003, #1002, #1001. Each `pushFront` is O(1); reading all is O(n).

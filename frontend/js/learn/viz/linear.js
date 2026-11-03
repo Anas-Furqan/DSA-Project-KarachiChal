@@ -89,3 +89,18 @@ LearnViz.stack = {
     });
   },
 };
+
+LearnViz.list = {
+  sources: ["example", "live"],
+
+  setup(ctx) { LearnLinear.setup(ctx); },
+
+  render(ctx, step, index, data) {
+    LearnLinear.render(ctx, step, "list");
+    LearnLinear.log(ctx, index, data, (s) => {
+      if (s.line === 4) return { t: s.text.split(":")[0], cls: "bg-surface-2" };
+      if (s.line === 6 && s.mark1 >= 0) return { t: s.text.split(" (")[0], cls: "bg-ok-soft text-ok" };
+      return null;
+    });
+  },
+};
