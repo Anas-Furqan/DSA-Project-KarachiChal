@@ -624,7 +624,7 @@ When a driver goes online (or finishes a trip), every open request in the search
 
 ## 7. Stack (admin undo)
 
-Every traffic or block change pushes the **old** state of the road. Undo pops the top change and puts that old state back, so the last change is undone first.
+Every traffic or block change pushes the **old** state of the road. Undo pops the top change and puts that old state back, so the last change is undone first. Learning Mode → **Stack (road undo)** → *Use small example* replays case 1, recorded by the real `Stack` while the example graph changes with it.
 
 ### Stack case 1: block two roads, undo twice
 Test: `stack_undo_two_blocks`
@@ -636,6 +636,19 @@ Test: `stack_undo_two_blocks`
 | 3 | pop → B-D | [D-E] | B-D open again |
 | 4 | pop → D-E | [] | D-E open again |
 | 5 | pop | [] | returns `false` (nothing to undo) |
+
+Steps on screen:
+
+| Step | Line | Structure after | What happens |
+|---|---|---|---|
+| 1 | 2 | D-E (open -> blocked) | push D-E (open -> blocked): the new node points to the old top and becomes the top. |
+| 2 | 2 | B-D (open -> blocked) → D-E (open -> blocked) | push B-D (open -> blocked): the new node points to the old top and becomes the top. |
+| 3 | 6 | B-D (open -> blocked) → D-E (open -> blocked) | With both roads blocked, A to F is now 15 km (A C E F). |
+| 4 | 5 | D-E (open -> blocked) | pop returns B-D (open -> blocked) (the newest change); top moves to the next node. |
+| 5 | 6 | D-E (open -> blocked) | Put B-D back to open. A to F is now 14 km. |
+| 6 | 5 | (empty) | pop returns D-E (open -> blocked) (the newest change); top moves to the next node. |
+| 7 | 6 | (empty) | Put D-E back to open. A to F is now 13 km. |
+| 8 | 4 | (empty) | pop: top is null, there is nothing to undo (returns false). |
 
 ### Stack case 2: traffic, then a block, undone in reverse order
 Test: `road_undo_order`

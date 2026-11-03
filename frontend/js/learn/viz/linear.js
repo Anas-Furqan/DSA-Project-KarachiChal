@@ -72,3 +72,20 @@ LearnViz.queue = {
     });
   },
 };
+
+LearnViz.stack = {
+  sources: ["example", "live"],
+
+  setup(ctx) { LearnLinear.setup(ctx); },
+
+  render(ctx, step, index, data) {
+    LearnLinear.render(ctx, step, "stack");
+    LearnLinear.log(ctx, index, data, (s) => {
+      if (s.line === 2) return { t: s.text.split(":")[0], cls: "bg-surface-2" };
+      if (s.line === 5) return { t: s.text.split(";")[0], cls: "bg-warn-soft text-warn" };
+      if (s.line === 6) return { t: s.text, cls: "bg-ok-soft text-ok" };
+      if (s.line === 4) return { t: "Nothing to undo.", cls: "bg-danger-soft text-danger" };
+      return null;
+    });
+  },
+};
