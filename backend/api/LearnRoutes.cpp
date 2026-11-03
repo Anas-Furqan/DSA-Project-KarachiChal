@@ -99,6 +99,17 @@ json dijkstraJson(const Graph& g, int src, int dst) {
     return data;
 }
 
+// not an error: the live structure is just empty right now, so the page explains it instead of failing
+void sendNoLiveData(Response& res, string message) {
+    json data;
+    data["example"] = false;
+    data["empty"] = true;
+    data["input"] = message;
+    data["steps"] = json::array();
+    DSTrace trace;
+    sendOk(res, data, trace);
+}
+
 bool readSource(const Request& req, bool& example, Response& res) {
     string source = paramOrEmpty(req, "source");
     if (source.empty() || source == "example") {
@@ -215,7 +226,7 @@ void ApiServer::getLearnHeap(const Request& req, Response& res) {
         if (!paramOrEmpty(req, "ride").empty() && !readIntParam(req, "ride", rideId, res)) return;
         Ride* r = liveBidRide(sys, rideId);
         if (r == NULL || r->bidHeap->size() == 0) {
-            sendError(res, 404, "NO_LIVE_DATA", "No open request has offers right now. Request a ride and let drivers bid, or use the small example.");
+            sendNoLiveData(res, "No open request has offers right now. Request a ride and let drivers bid, or use the small example.");
             return;
         }
         log.keyPrefix = "Rs ";
@@ -237,7 +248,7 @@ void ApiServer::getLearnHeap(const Request& req, Response& res) {
     } else {
         const MinHeap& events = sys.events();
         if (events.size() == 0) {
-            sendError(res, 404, "NO_LIVE_DATA", "No events are scheduled right now. Start a ride, or use the small example.");
+            sendNoLiveData(res, "No events are scheduled right now. Start a ride, or use the small example.");
             return;
         }
         MinHeap copy;
@@ -302,7 +313,7 @@ void ApiServer::getLearnAvl(const Request& req, Response& res) {
         }
         const Accounts& accounts = sys.accounts();
         if (accounts.leaderboard().size() == 0) {
-            sendError(res, 404, "NO_LIVE_DATA", "No driver has been rated yet. Finish and rate a trip, or use the small example.");
+            sendNoLiveData(res, "No driver has been rated yet. Finish and rate a trip, or use the small example.");
             return;
         }
         // a copy built from the live tree; the same keys give the same shape
@@ -409,7 +420,7 @@ void ApiServer::getLearnHash(const Request& req, Response& res) {
             HashNode* first = NULL;
             for (int b = 0; b < live.bucketCount() && first == NULL; b++) first = live.bucketHead(b);
             if (first == NULL) {
-                sendError(res, 404, "NO_LIVE_DATA", "No driver has registered yet. Use the small example.");
+                sendNoLiveData(res, "No driver has registered yet. Use the small example.");
                 return;
             }
             plate = first->key;
@@ -467,7 +478,7 @@ void ApiServer::getLearnQueue(const Request& req, Response& res) {
     } else {
         const LinkedQueue& live = kind == "approvals" ? sys.accounts().pendingDrivers() : sys.searchingQueue();
         if (live.isEmpty()) {
-            sendError(res, 404, "NO_LIVE_DATA", kind == "approvals" ? "No driver is waiting for approval. Register one, or use the small example."
+            sendNoLiveData(res, kind == "approvals" ? "No driver is waiting for approval. Register one, or use the small example."
                                                                  : "No request is searching right now. Request a ride, or use the small example.");
             return;
         }
@@ -500,7 +511,7 @@ void ApiServer::getLearnStack(const Request& req, Response& res) {
     } else {
         const Stack& live = sys.undoStack();
         if (live.isEmpty()) {
-            sendError(res, 404, "NO_LIVE_DATA", "No road change can be undone right now. Change a road in Admin, or use the small example.");
+            sendNoLiveData(res, "No road change can be undone right now. Change a road in Admin, or use the small example.");
             return;
         }
         const Graph& g = sys.map().graph();
@@ -542,7 +553,7 @@ void ApiServer::getLearnList(const Request& req, Response& res) {
             if (best == NULL || r->history.size() > best->history.size()) best = r;
         }
         if (best == NULL || best->history.isEmpty()) {
-            sendError(res, 404, "NO_LIVE_DATA", "No rider has a ride yet. Book a ride, or use the small example.");
+            sendNoLiveData(res, "No rider has a ride yet. Book a ride, or use the small example.");
             return;
         }
         // rebuilt oldest first with pushFront, then read from the head like the "My rides" page

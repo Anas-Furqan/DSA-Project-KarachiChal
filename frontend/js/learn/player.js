@@ -110,13 +110,21 @@ const LearnPlayer = {
     this.ctx.state.innerHTML = "";
     this.data = data;
     this.el("input").textContent = data.input || "";
-    this.viz.setup(this.ctx, data);
+    if (data.empty) {
+      this.ctx.visual.innerHTML = `<div class="h-full min-h-[260px] grid place-items-center text-center p-6">
+          <div class="max-w-sm"><i data-lucide="database-zap" class="w-10 h-10 mx-auto text-faint"></i>
+          <p class="mt-3 font-semibold">${UI.escape(data.input)}</p></div></div>`;
+      UI.icons(this.ctx.visual);
+    } else {
+      this.viz.setup(this.ctx, data);
+    }
     this.go(0);
   },
 
   go(i) {
     if (!this.data || !this.data.steps.length) {
-      this.el("text").textContent = this.data ? "Nothing to show for this input." : "";
+      this.el("text").textContent = this.data ? (this.data.empty ? this.data.input : "Nothing to show for this input.") : "";
+      this.el("count").textContent = "Step 0 / 0";
       return;
     }
     this.index = Math.max(0, Math.min(this.data.steps.length - 1, i));
