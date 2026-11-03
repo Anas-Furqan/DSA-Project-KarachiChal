@@ -2,6 +2,7 @@
 
 #include "core/Dijkstra.h"
 #include "core/HeapPicks.h"
+#include "ds/AVLTree.h"
 
 using namespace std;
 
@@ -113,6 +114,28 @@ bool exampleBidCase(int caseNo, StepLog& log, string& title) {
     }
     Bid out[4];
     popValidBids(heap, bids, valid, count, out, 4, &log);
+    return true;
+}
+
+bool exampleAvlCase(int caseNo, StepLog& log, string& title) {
+    AVLTree tree;
+    if (caseNo >= 1 && caseNo <= 4) {
+        int orders[4][3] = {{300, 200, 100}, {100, 200, 300}, {100, 300, 200}, {300, 100, 200}};
+        string names[4] = {"RR, insert 3.00, 2.00, 1.00", "LL, insert 1.00, 2.00, 3.00", "LR, insert 1.00, 3.00, 2.00",
+                           "RL, insert 3.00, 1.00, 2.00"};
+        title = "AVL case " + to_string(caseNo) + ": " + names[caseNo - 1];
+        tree.setStepLog(&log);
+        for (int i = 0; i < 3; i++) tree.insert(orders[caseNo - 1][i], i + 1);
+        return true;
+    }
+    if (caseNo != 5) return false;
+    title = "AVL range query: drivers rated 4.00 to 4.50";
+    int values[8] = {350, 480, 410, 500, 420, 390, 450, 420};
+    for (int i = 0; i < 8; i++) tree.insert(values[i], i + 1);
+    tree.setStepLog(&log);
+    int ratings[8];
+    int ids[8];
+    tree.rangeQuery(400, 450, ratings, ids, 8);
     return true;
 }
 

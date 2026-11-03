@@ -229,6 +229,8 @@ Test: `trie_case3_no_match`
 
 ## 5. AVL Tree (leaderboard)
 
+Learning Mode → **AVL Tree** → *Dry run → Use small example* replays cases 1 to 4 and the range query. The steps are recorded by the real `AVLTree` (insert path, heights and balance factors on the way back up, the rotation, the range walk); the tables under each case list them. Test: `learn_avl_examples`.
+
 The key is (rating, driver id). A **higher rating comes first**, so it goes to the left. Ratings are stored as hundredths (3.00 → 300). Balance factor = height(left) − height(right).
 
 ### AVL case 1: RR, insert 3.00, 2.00, 1.00
@@ -244,6 +246,24 @@ insert 3.00      insert 2.00        insert 1.00 (bf at 3.00 = -2)     after left
 ```
 **Expected output:** one RR rotation (left rotate at #1), root 2.00, height 2.
 
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | insert 3.00 (#1), starting at the root. |
+| 2 | 2 | The tree was empty, so 3.00 (#1) is the root. |
+| 3 | 1 | insert 2.00 (#2), starting at the root. |
+| 4 | 4 | 2.00 (#2) comes after 3.00 (#1): go right. |
+| 5 | 2 | Empty spot: 2.00 (#2) becomes the right child of 3.00 (#1). |
+| 6 | 5 | Back at 3.00 (#1): height 2, bf = -1, balanced. |
+| 7 | 1 | insert 1.00 (#3), starting at the root. |
+| 8 | 4 | 1.00 (#3) comes after 3.00 (#1): go right. |
+| 9 | 4 | 1.00 (#3) comes after 2.00 (#2): go right. |
+| 10 | 2 | Empty spot: 1.00 (#3) becomes the right child of 2.00 (#2). |
+| 11 | 5 | Back at 2.00 (#2): height 2, bf = -1, balanced. |
+| 12 | 7 | bf = -2 at 3.00 (#1), right child leans right: RR case, rotate left at 3.00 (#1). |
+| 13 | 10 | After the RR rotation 2.00 (#2) is the new root. |
+
 ### AVL case 2: LL, insert 1.00, 2.00, 3.00
 Test: `avl_case2_ll`
 
@@ -255,6 +275,24 @@ Test: `avl_case2_ll`
  3.00
 ```
 **Expected output:** one LL rotation, root 2.00.
+
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | insert 1.00 (#1), starting at the root. |
+| 2 | 2 | The tree was empty, so 1.00 (#1) is the root. |
+| 3 | 1 | insert 2.00 (#2), starting at the root. |
+| 4 | 3 | 2.00 (#2) comes before 1.00 (#1): go left. |
+| 5 | 2 | Empty spot: 2.00 (#2) becomes the left child of 1.00 (#1). |
+| 6 | 5 | Back at 1.00 (#1): height 2, bf = 1, balanced. |
+| 7 | 1 | insert 3.00 (#3), starting at the root. |
+| 8 | 3 | 3.00 (#3) comes before 1.00 (#1): go left. |
+| 9 | 3 | 3.00 (#3) comes before 2.00 (#2): go left. |
+| 10 | 2 | Empty spot: 3.00 (#3) becomes the left child of 2.00 (#2). |
+| 11 | 5 | Back at 2.00 (#2): height 2, bf = 1, balanced. |
+| 12 | 6 | bf = 2 at 1.00 (#1), left child leans left: LL case, rotate right at 1.00 (#1). |
+| 13 | 10 | After the LL rotation 2.00 (#2) is the new root. |
 
 ### AVL case 3: LR, insert 1.00, 3.00, 2.00
 Test: `avl_case3_lr`
@@ -269,6 +307,24 @@ Test: `avl_case3_lr`
 ```
 **Expected output:** one LR rotation, root 2.00.
 
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | insert 1.00 (#1), starting at the root. |
+| 2 | 2 | The tree was empty, so 1.00 (#1) is the root. |
+| 3 | 1 | insert 3.00 (#2), starting at the root. |
+| 4 | 3 | 3.00 (#2) comes before 1.00 (#1): go left. |
+| 5 | 2 | Empty spot: 3.00 (#2) becomes the left child of 1.00 (#1). |
+| 6 | 5 | Back at 1.00 (#1): height 2, bf = 1, balanced. |
+| 7 | 1 | insert 2.00 (#3), starting at the root. |
+| 8 | 3 | 2.00 (#3) comes before 1.00 (#1): go left. |
+| 9 | 4 | 2.00 (#3) comes after 3.00 (#2): go right. |
+| 10 | 2 | Empty spot: 2.00 (#3) becomes the right child of 3.00 (#2). |
+| 11 | 5 | Back at 3.00 (#2): height 2, bf = -1, balanced. |
+| 12 | 8 | bf = 2 at 1.00 (#1), left child leans right: LR case, rotate left at 3.00 (#2), then right at 1.00 (#1). |
+| 13 | 10 | After the LR rotation 2.00 (#3) is the new root. |
+
 ### AVL case 4: RL, insert 3.00, 1.00, 2.00
 Test: `avl_case4_rl`
 
@@ -282,6 +338,24 @@ Test: `avl_case4_rl`
 ```
 **Expected output:** one RL rotation, root 2.00.
 
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 1 | insert 3.00 (#1), starting at the root. |
+| 2 | 2 | The tree was empty, so 3.00 (#1) is the root. |
+| 3 | 1 | insert 1.00 (#2), starting at the root. |
+| 4 | 4 | 1.00 (#2) comes after 3.00 (#1): go right. |
+| 5 | 2 | Empty spot: 1.00 (#2) becomes the right child of 3.00 (#1). |
+| 6 | 5 | Back at 3.00 (#1): height 2, bf = -1, balanced. |
+| 7 | 1 | insert 2.00 (#3), starting at the root. |
+| 8 | 4 | 2.00 (#3) comes after 3.00 (#1): go right. |
+| 9 | 3 | 2.00 (#3) comes before 1.00 (#2): go left. |
+| 10 | 2 | Empty spot: 2.00 (#3) becomes the left child of 1.00 (#2). |
+| 11 | 5 | Back at 1.00 (#2): height 2, bf = 1, balanced. |
+| 12 | 9 | bf = -2 at 3.00 (#1), right child leans left: RL case, rotate right at 1.00 (#2), then left at 3.00 (#1). |
+| 13 | 10 | After the RL rotation 2.00 (#3) is the new root. |
+
 ### Rating update = delete + insert
 Test: `accounts_save_and_reload`, `full_trip_and_rating`
 
@@ -293,6 +367,29 @@ Test: `avl_range_query`
 Ratings 3.50, 4.80, 4.10, 5.00, 4.20, 3.90, 4.50, 4.20 are inserted for drivers 1 to 8. The query walks the tree in order but skips whole subtrees that are outside the range. Higher ratings are on the left, so at a node rated above 4.50 the left side is skipped. At a node rated below 4.00 the right side is skipped.
 
 **Expected output:** 4.50 (#7), 4.20 (#5), 4.20 (#8), 4.10 (#3), in that order. The ties are ordered by driver id. This is O(log n + k) for k results, and it is what the admin "rating from / to" filter uses.
+
+Steps on screen:
+
+| Step | Line | What happens |
+|---|---|---|
+| 1 | 11 | Visit 4.10 (#3). |
+| 2 | 12 | 4.10 (#3) is not above the top of the range, so its left side (higher ratings) may match: go left. |
+| 3 | 11 | Visit 4.80 (#2). |
+| 4 | 12 | 4.80 (#2) is above the range, so its whole left side is even higher: skipped. |
+| 5 | 14 | 4.80 (#2) is not below the range, so its right side (lower ratings) may match: go right. |
+| 6 | 11 | Visit 4.20 (#5). |
+| 7 | 12 | 4.20 (#5) is not above the top of the range, so its left side (higher ratings) may match: go left. |
+| 8 | 11 | Visit 4.50 (#7). |
+| 9 | 13 | 4.50 (#7) is in the range: result #1. |
+| 10 | 13 | 4.20 (#5) is in the range: result #2. |
+| 11 | 14 | 4.20 (#5) is not below the range, so its right side (lower ratings) may match: go right. |
+| 12 | 11 | Visit 4.20 (#8). |
+| 13 | 13 | 4.20 (#8) is in the range: result #3. |
+| 14 | 13 | 4.10 (#3) is in the range: result #4. |
+| 15 | 14 | 4.10 (#3) is not below the range, so its right side (lower ratings) may match: go right. |
+| 16 | 11 | Visit 3.50 (#1). |
+| 17 | 12 | 3.50 (#1) is not above the top of the range, so its left side (higher ratings) may match: go left. |
+| 18 | 11 | Visit 3.90 (#6). |
 
 ## 6. Nearby drivers and bids (Min-Heaps)
 

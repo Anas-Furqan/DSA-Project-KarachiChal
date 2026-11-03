@@ -20,5 +20,8 @@ bool exampleHeapCase(int caseNo, StepLog& log, string& title);
 // Bid heap cases from DRY_RUNS.md section 6.
 bool exampleBidCase(int caseNo, StepLog& log, string& title);
 
+// AVL cases from DRY_RUNS.md section 5: 1 RR, 2 LL, 3 LR, 4 RL, 5 range query 4.00 to 4.50.
+bool exampleAvlCase(int caseNo, StepLog& log, string& title);
+
 // Nearby driver search from DRY_RUNS.md section 6: pickup A on the example graph.
 void exampleNearbyCase(StepLog& log, string& title);

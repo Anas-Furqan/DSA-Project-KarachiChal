@@ -1,5 +1,7 @@
 #include "api/JsonUtil.h"
 
+#include <cstdlib>
+
 #include "api/Server.h"
 #include "core/LearnExamples.h"
 
@@ -260,5 +262,72 @@ void ApiServer::getLearnHeap(const Request& req, Response& res) {
     data["steps"] = stepsJson(log);
     DSTrace trace;
     trace.add("MinHeap", "dryRun", "O(log n) per step", to_string(log.size()) + " heap steps recorded");
+    sendOk(res, data, trace);
+}
+
+// rating as hundredths, e.g. "4.5" -> 450
+bool readRating(const Request& req, string key, int fallback, int& out, Response& res) {
+    out = fallback;
+    string text = paramOrEmpty(req, key);
+    if (text.empty()) return true;
+    char* end = NULL;
+    double value = strtod(text.c_str(), &end);
+    if (end == text.c_str() || *end != '\0' || value < 0 || value > 5) {
+        sendError(res, 400, "INVALID_FIELD", key + " must be a rating between 0 and 5");
+        return false;
+    }
+    out = (int)(value * 100 + 0.5);
+    return true;
+}
+
+void ApiServer::getLearnAvl(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    string input;
+    if (example) {
+        int caseNo = 1;
+        if (!readCase(req, 5, caseNo, res)) return;
+        exampleAvlCase(caseNo, log, input);
+        input += " (docs/DRY_RUNS.md section 5)";
+    } else {
+        int minRating = 0;
+        int maxRating = 0;
+        if (!readRating(req, "min", 400, minRating, res) || !readRating(req, "max", 500, maxRating, res)) return;
+        if (minRating > maxRating) {
+            sendError(res, 400, "INVALID_FIELD", "min must not be above max");
+            return;
+        }
+        const Accounts& accounts = sys.accounts();
+        if (accounts.leaderboard().size() == 0) {
+            sendError(res, 404, "NO_LIVE_DATA", "No driver has been rated yet. Finish and rate a trip, or use the small example.");
+            return;
+        }
+        // a copy built from the live tree; the same keys give the same shape
+        int max = accounts.driverCount() + 1;
+        AVLViewNode* nodes = new AVLViewNode[max];
+        int n = accounts.leaderboard().view(nodes, max);
+        AVLTree copy;
+        for (int i = 0; i < n; i++) {
+            copy.insert(nodes[i].rating, nodes[i].driverId);
+            Driver* d = accounts.findDriver(nodes[i].driverId);
+            if (d != NULL) log.setName(d->id, d->name);
+        }
+        delete[] nodes;
+        copy.setStepLog(&log);
+        int* ratings = new int[max];
+        int* ids = new int[max];
+        int found = copy.rangeQuery(minRating, maxRating, ratings, ids, max);
+        delete[] ratings;
+        delete[] ids;
+        input = "Live leaderboard (" + to_string(n) + " rated drivers): range " + stepNum(minRating / 100.0) + " to " +
+                stepNum(maxRating / 100.0) + ", " + to_string(found) + " found";
+    }
+    json data;
+    data["example"] = example;
+    data["input"] = input;
+    data["steps"] = stepsJson(log);
+    DSTrace trace;
+    trace.add("AVLTree", "dryRun", "O(log n) per insert", to_string(log.size()) + " tree steps recorded");
     sendOk(res, data, trace);
 }

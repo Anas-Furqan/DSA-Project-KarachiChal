@@ -337,6 +337,27 @@ void testLearnHeapExamples() {
     CHECK(!exampleBidCase(3, none, title) && !exampleHeapCase(3, none, title));
 }
 
+// Learning Mode AVL examples: one rotation per case, then the section 5 range query
+void testLearnAvlExamples() {
+    string kinds[4] = {"RR", "LL", "LR", "RL"};
+    for (int c = 1; c <= 4; c++) {
+        StepLog log;
+        string title;
+        CHECK(exampleAvlCase(c, log, title) && log.size() == 13);
+        CHECK(lastStepHas(log, "After the " + kinds[c - 1] + " rotation 2.00"));
+    }
+    StepLog range;
+    string title;
+    CHECK(exampleAvlCase(5, range, title) && range.size() == 18);
+    int results = 0;
+    for (LearnStep* st = range.getHead(); st != NULL; st = st->next) {
+        if (st->line == AVL_LINE_OUTPUT) results++;
+    }
+    CHECK(results == 4);
+    StepLog none;
+    CHECK(!exampleAvlCase(6, none, title));
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1830,6 +1851,7 @@ int main() {
     runTest("dijkstra_trace_steps", testDijkstraTraceSteps);
     runTest("learn_dijkstra_examples", testLearnDijkstraExamples);
     runTest("learn_heap_examples", testLearnHeapExamples);
+    runTest("learn_avl_examples", testLearnAvlExamples);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

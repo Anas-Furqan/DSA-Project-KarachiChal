@@ -182,6 +182,10 @@ const LEARN_CATALOG = [
       "    if bf > 1:  LR → rotateLeft(node.left);  rotateRight(node)",
       "    if bf < −1: RL → rotateRight(node.right);  rotateLeft(node)",
       "    return node",
+      "range(node, lo, hi):  visit node",
+      "    if node.rating ≤ hi: range(node.left)      (left = higher ratings)",
+      "    if lo ≤ node.rating ≤ hi: output node",
+      "    if node.rating ≥ lo: range(node.right)     (right = lower ratings)",
     ],
     places: [
       { page: "admin", section: "leaderboard", label: "Admin → Leaderboard", learn: "avl", tip: "An in-order walk of the AVL tree gives the top 10 without sorting." },
