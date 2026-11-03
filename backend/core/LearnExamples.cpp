@@ -4,6 +4,7 @@
 #include "core/Dijkstra.h"
 #include "core/HeapPicks.h"
 #include "ds/AVLTree.h"
+#include "ds/HashTable.h"
 #include "ds/Trie.h"
 
 using namespace std;
@@ -168,6 +169,20 @@ bool exampleTrieCase(int caseNo, StepLog& log, string& title) {
     TrieMatch results[5];
     trie.startsWith(prefixes[caseNo - 1], results, 5, &log);
     return true;
+}
+
+void exampleHashCase(StepLog& log, string& title) {
+    title = "Hash case 1: phones into 4 buckets, a collision, a rehash, an update and two finds";
+    HashTable table(4);
+    table.setStepLog(&log);
+    table.insert("03001111111", 1);
+    table.insert("03005555555", 2);
+    table.insert("03002222222", 3);
+    table.insert("03003333333", 4);
+    table.insert("03001111111", 5);
+    int value = 0;
+    table.find("03005555555", value);
+    table.find("03009999999", value);
 }
 
 void exampleNearbyCase(StepLog& log, string& title) {

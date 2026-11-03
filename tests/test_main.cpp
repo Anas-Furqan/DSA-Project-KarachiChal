@@ -382,6 +382,19 @@ void testLearnTrieExamples() {
     CHECK(!exampleTrieCase(4, none, title));
 }
 
+// Learning Mode hash example: collision in bucket 1, rehash on the 4th insert, update, found and not found
+void testLearnHashExample() {
+    StepLog log;
+    string title;
+    exampleHashCase(log, title);
+    CHECK(log.size() == 31 && lastStepHas(log, "not here"));
+    int rehashSteps = 0;
+    for (LearnStep* st = log.getHead(); st != NULL; st = st->next) {
+        if (st->line == HASH_LINE_REHASH) rehashSteps++;
+    }
+    CHECK(rehashSteps == 2);
+}
+
 // --------------------------------------------------------- LinkedQueue
 
 // Queue dry run 1: FIFO order
@@ -1878,6 +1891,7 @@ int main() {
     runTest("learn_avl_examples", testLearnAvlExamples);
     runTest("learn_bfs_examples", testLearnBfsExamples);
     runTest("learn_trie_examples", testLearnTrieExamples);
+    runTest("learn_hash_example", testLearnHashExample);
     runTest("queue_case1_fifo", testQueueCase1Fifo);
     runTest("queue_case2_cancel_by_id", testQueueCase2CancelById);
     runTest("queue_case3_empty_and_single", testQueueCase3EmptyAndSingle);

@@ -661,3 +661,58 @@ Tests: `bfs_hops_and_reachability`, `bfs_blocked_roads_disconnect`, `surge_bfs_t
 | 15 | 2 | 0 1 1 2 2 3 | (empty) | The queue is empty: 6 areas reached. |
 
 **Expected output:** A 0, B 1, C 1, D 2, E 2, F 3. `isReachable(A, F)` uses this run.
+
+## 10. Hash Table (logins, sessions, plates)
+
+Phones, plates, session tokens and ids are found with separate-chaining hash tables. The hash is FNV-1a (32-bit); the bucket is `hash mod bucketCount`. A new key goes at the **head** of its chain. Before adding, if `(size + 1) / buckets > 0.75` the table doubles and every key moves to its new bucket.
+
+Learning Mode → **Hash Table** → *Dry run → Use small example* replays this case, recorded by the real `HashTable` (test `learn_hash_example`). *Use live data* looks up a plate in a copy of the live plate table. Line numbers refer to:
+
+```
+1  h = FNV-1a(key)
+2  b = h mod bucketCount
+3  walk bucket[b]: compare each node.key with key
+4  found: insert updates the value, find returns it
+5  if (size + 1) / bucketCount > 0.75: rehash into 2 × buckets, b = h mod new count
+6  bucket[b] = new Node(key, value, next = bucket[b]);  size++
+```
+
+### Hash case 1: four phones, a collision, a rehash, an update and two finds
+
+The table starts with 4 buckets. Hashes: 03001111111 → 3501846869, 03005555555 → 2409355729, 03002222222 → 3330549214, 03003333333 → 1373984983, 03009999999 → 4193698813.
+
+| Step | Line | Buckets after (only non-empty, head first) | What happens |
+|---|---|---|---|
+| 1 | 1 | 4 buckets. (empty) | insert "03001111111": FNV-1a hash = 3501846869. |
+| 2 | 2 | 4 buckets. (empty) | 3501846869 mod 4 = bucket 1. |
+| 3 | 3 | 4 buckets. (empty) | Bucket 1 is empty. |
+| 4 | 6 | 4 buckets. 1: 03001111111 | Add "03001111111" at the head of bucket 1. Size 1. |
+| 5 | 1 | 4 buckets. 1: 03001111111 | insert "03005555555": FNV-1a hash = 2409355729. |
+| 6 | 2 | 4 buckets. 1: 03001111111 | 2409355729 mod 4 = bucket 1. |
+| 7 | 3 | 4 buckets. 1: 03001111111 | Compare with "03001111111": different, go to the next node. |
+| 8 | 3 | 4 buckets. 1: 03001111111 | End of the chain: the key is not here. |
+| 9 | 6 | 4 buckets. 1: 03005555555 → 03001111111 | Add "03005555555" at the head of bucket 1 (a collision: it is chained in front of the others). Size 2. |
+| 10 | 1 | 4 buckets. 1: 03005555555 → 03001111111 | insert "03002222222": FNV-1a hash = 3330549214. |
+| 11 | 2 | 4 buckets. 1: 03005555555 → 03001111111 | 3330549214 mod 4 = bucket 2. |
+| 12 | 3 | 4 buckets. 1: 03005555555 → 03001111111 | Bucket 2 is empty. |
+| 13 | 6 | 4 buckets. 1: 03005555555 → 03001111111; 2: 03002222222 | Add "03002222222" at the head of bucket 2. Size 3. |
+| 14 | 1 | 4 buckets. 1: 03005555555 → 03001111111; 2: 03002222222 | insert "03003333333": FNV-1a hash = 1373984983. |
+| 15 | 2 | 4 buckets. 1: 03005555555 → 03001111111; 2: 03002222222 | 1373984983 mod 4 = bucket 3. |
+| 16 | 3 | 4 buckets. 1: 03005555555 → 03001111111; 2: 03002222222 | Bucket 3 is empty. |
+| 17 | 5 | 4 buckets. 1: 03005555555 → 03001111111; 2: 03002222222 | Load would be 4 / 4 > 0.75: rehash first. |
+| 18 | 5 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222 | Rehash: 4 buckets became 8, every key moved to hash mod 8. |
+| 19 | 6 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | Add "03003333333" at the head of bucket 7. Size 4. |
+| 20 | 1 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | insert "03001111111": FNV-1a hash = 3501846869. |
+| 21 | 2 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | 3501846869 mod 8 = bucket 5. |
+| 22 | 3 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | Compare with "03001111111": same key. |
+| 23 | 4 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | "03001111111" is already here: just update its value to 5. |
+| 24 | 1 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | find "03005555555": FNV-1a hash = 2409355729. |
+| 25 | 2 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | 2409355729 mod 8 = bucket 1. |
+| 26 | 3 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | Compare with "03005555555": same key. |
+| 27 | 4 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | Found: "03005555555" has value 2. |
+| 28 | 1 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | find "03009999999": FNV-1a hash = 4193698813. |
+| 29 | 2 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | 4193698813 mod 8 = bucket 5. |
+| 30 | 3 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | Compare with "03001111111": different, go to the next node. |
+| 31 | 3 | 8 buckets. 1: 03005555555; 5: 03001111111; 6: 03002222222; 7: 03003333333 | End of the chain: the key is not here. |
+
+**Expected output:** after the rehash the table has 8 buckets with one key each in buckets 1, 5, 6 and 7. The update keeps the size at 4. `find("03005555555")` returns 2. `find("03009999999")` lands in bucket 5, compares with 03001111111 and returns not found.

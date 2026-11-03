@@ -218,6 +218,7 @@ void ApiServer::registerRoutes() {
     addRoute("GET", "/api/learn/avl/dryrun", &ApiServer::getLearnAvl);
     addRoute("GET", "/api/learn/bfs/dryrun", &ApiServer::getLearnBfs);
     addRoute("GET", "/api/learn/trie/dryrun", &ApiServer::getLearnTrie);
+    addRoute("GET", "/api/learn/hash/dryrun", &ApiServer::getLearnHash);
     addRoute("GET", "/api/ds/snapshot", &ApiServer::getSnapshot);
     addRoute("GET", "/api/lab/trace", &ApiServer::getTraceLog);
 

@@ -1,6 +1,8 @@
 #pragma once
 #include <string>
 
+#include "ds/StepLog.h"
+
 using namespace std;
 
 struct HashNode {
@@ -8,6 +10,14 @@ struct HashNode {
     int value;
     HashNode* next;
 };
+
+// pseudo-code lines of the Hash Table entry in frontend/js/learn/catalog.js
+const int HASH_LINE_HASH = 1;
+const int HASH_LINE_BUCKET = 2;
+const int HASH_LINE_WALK = 3;
+const int HASH_LINE_FOUND = 4;
+const int HASH_LINE_REHASH = 5;
+const int HASH_LINE_ADD = 6;
 
 // String keys, int values. Integer keys are stored as their text ("1001").
 class HashTable {
@@ -37,15 +47,19 @@ public:
     int longestChain() const;
     HashNode* bucketHead(int b) const;
     void clear();
-
+    void setStepLog(StepLog* log);
 private:
     HashNode** buckets;
     int numBuckets;
     int count;
     int rehashes;
+    StepLog* steps;
 
     unsigned int hashString(const string& key) const;
     int indexOf(const string& key) const;
     HashNode* findNode(const string& key) const;
     void rehash();
+    // walks the chain of key's bucket and records every comparison; returns the node or NULL
+    HashNode* walkChain(const string& key, string action) const;
+    void record(int line, string text, int bucket, int position) const;
 };

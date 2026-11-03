@@ -393,3 +393,43 @@ void ApiServer::getLearnTrie(const Request& req, Response& res) {
     trace.add("Trie", "dryRun", "O(L + k)", to_string(log.size()) + " trie steps recorded");
     sendOk(res, data, trace);
 }
+
+void ApiServer::getLearnHash(const Request& req, Response& res) {
+    bool example = true;
+    if (!readSource(req, example, res)) return;
+    StepLog log;
+    string input;
+    if (example) {
+        exampleHashCase(log, input);
+        input += " (docs/DRY_RUNS.md section 10)";
+    } else {
+        string plate = Accounts::normalizePlate(paramOrEmpty(req, "key"));
+        const HashTable& live = sys.accounts().plateTable();
+        if (plate.empty()) {
+            HashNode* first = NULL;
+            for (int b = 0; b < live.bucketCount() && first == NULL; b++) first = live.bucketHead(b);
+            if (first == NULL) {
+                sendError(res, 404, "NO_LIVE_DATA", "No driver has registered yet. Use the small example.");
+                return;
+            }
+            plate = first->key;
+        }
+        // a copy with the same bucket count, so every plate lands in the same bucket as in the live table
+        HashTable copy(live.bucketCount());
+        for (int b = 0; b < live.bucketCount(); b++) {
+            for (HashNode* cur = live.bucketHead(b); cur != NULL; cur = cur->next) copy.insert(cur->key, cur->value);
+        }
+        copy.setStepLog(&log);
+        int driverId = 0;
+        bool found = copy.find(plate, driverId);
+        input = "Live plate table (" + to_string(live.size()) + " plates, " + to_string(live.bucketCount()) + " buckets): find " + plate + ", " +
+                (found ? "driver #" + to_string(driverId) : "not registered");
+    }
+    json data;
+    data["example"] = example;
+    data["input"] = input;
+    data["steps"] = stepsJson(log);
+    DSTrace trace;
+    trace.add("HashTable", "dryRun", "O(1) avg", to_string(log.size()) + " hash steps recorded");
+    sendOk(res, data, trace);
+}

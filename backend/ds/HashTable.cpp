@@ -9,6 +9,7 @@ HashTable::HashTable(int initialBuckets) {
     for (int i = 0; i < numBuckets; i++) buckets[i] = NULL;
     count = 0;
     rehashes = 0;
+    steps = NULL;
 }
 
 HashTable::~HashTable() {
@@ -58,15 +59,20 @@ void HashTable::rehash() {
     }
     delete[] old;
     rehashes++;
+    if (steps) record(HASH_LINE_REHASH, "Rehash: " + to_string(oldCount) + " buckets became " + to_string(numBuckets) + ", every key moved to hash mod " + to_string(numBuckets) + ".", -1, -1);
 }
 
 bool HashTable::insert(string key, int value) {
-    HashNode* existing = findNode(key);
+    HashNode* existing = steps ? walkChain(key, "insert") : findNode(key);
     if (existing != NULL) {
         existing->value = value;
+        if (steps) record(HASH_LINE_FOUND, "\"" + key + "\" is already here: just update its value to " + to_string(value) + ".", indexOf(key), -1);
         return false;
     }
-    if ((double)(count + 1) / numBuckets > 0.75) rehash();
+    if ((double)(count + 1) / numBuckets > 0.75) {
+        if (steps) record(HASH_LINE_REHASH, "Load would be " + to_string(count + 1) + " / " + to_string(numBuckets) + " > 0.75: rehash first.", -1, -1);
+        rehash();
+    }
     int b = indexOf(key);
     HashNode* node = new HashNode;
     node->key = key;
@@ -74,7 +80,45 @@ bool HashTable::insert(string key, int value) {
     node->next = buckets[b];
     buckets[b] = node;
     count++;
+    if (steps) {
+        string collision = node->next != NULL ? " (a collision: it is chained in front of the others)" : "";
+        record(HASH_LINE_ADD, "Add \"" + key + "\" at the head of bucket " + to_string(b) + collision + ". Size " + to_string(count) + ".", b, 0);
+    }
     return true;
+}
+
+HashNode* HashTable::walkChain(const string& key, string action) const {
+    unsigned int h = hashString(key);
+    int b = indexOf(key);
+    record(HASH_LINE_HASH, action + " \"" + key + "\": FNV-1a hash = " + to_string(h) + ".", -1, -1);
+    record(HASH_LINE_BUCKET, to_string(h) + " mod " + to_string(numBuckets) + " = bucket " + to_string(b) + ".", b, -1);
+    int position = 0;
+    for (HashNode* cur = buckets[b]; cur != NULL; cur = cur->next) {
+        bool same = cur->key == key;
+        record(HASH_LINE_WALK, "Compare with \"" + cur->key + "\": " + (same ? "same key." : "different, go to the next node."), b, position);
+        if (same) return cur;
+        position++;
+    }
+    record(HASH_LINE_WALK, position == 0 ? "Bucket " + to_string(b) + " is empty." : "End of the chain: the key is not here.", b, -1);
+    return NULL;
+}
+
+// cell 0: a = -1, b = size, c = bucket count. Other cells: label = key, note = value, a = bucket, b = place in chain
+void HashTable::record(int line, string text, int bucket, int position) const {
+    if (steps == NULL) return;
+    steps->begin(line, text, bucket, position, count + 1);
+    steps->cell("", "", -1, count, numBuckets);
+    for (int i = 0; i < numBuckets; i++) {
+        int place = 0;
+        for (HashNode* cur = buckets[i]; cur != NULL; cur = cur->next) {
+            steps->cell(cur->key, to_string(cur->value), i, place, 0);
+            place++;
+        }
+    }
+}
+
+void HashTable::setStepLog(StepLog* log) {
+    steps = log;
 }
 
 bool HashTable::insert(int key, int value) {
@@ -82,9 +126,10 @@ bool HashTable::insert(int key, int value) {
 }
 
 bool HashTable::find(string key, int& value) const {
-    HashNode* node = findNode(key);
+    HashNode* node = steps ? walkChain(key, "find") : findNode(key);
     if (node == NULL) return false;
     value = node->value;
+    if (steps) record(HASH_LINE_FOUND, "Found: \"" + key + "\" has value " + to_string(value) + ".", indexOf(key), -1);
     return true;
 }
 

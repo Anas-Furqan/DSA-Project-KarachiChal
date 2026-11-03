@@ -135,10 +135,10 @@ const LEARN_CATALOG = [
     code: [
       "h = FNV-1a(key)",
       "b = h mod bucketCount",
-      "for node in bucket[b]:",
-      "    if node.key == key: node.value = value;  return",
+      "walk bucket[b]: compare each node.key with key",
+      "found: insert updates the value, find returns it",
+      "if (size + 1) / bucketCount > 0.75: rehash into 2 × buckets, b = h mod new count",
       "bucket[b] = new Node(key, value, next = bucket[b]);  size++",
-      "if size / bucketCount > 0.75: rehash into 2 × buckets",
     ],
     places: [
       { page: "rider", label: "Rider → Log in", learn: "hash-login", tip: "Your phone is hashed to one bucket to find the account, then a session token is stored in another hash table." },
