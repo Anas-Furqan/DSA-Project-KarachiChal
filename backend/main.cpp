@@ -55,14 +55,26 @@ int main(int argc, char** argv) {
     cout << "KarachiChal: " << sys->map().areaCount() << " areas, " << sys->map().graph().roadCount() << " roads, "
          << sys->accounts().driverCount() << " drivers, " << sys->accounts().riderCount() << " riders, " << sys->rideCount()
          << " rides" << endl;
-    cout << "Open http://localhost:" << port << endl;
 
-    ApiServer server(*sys, staticDir);
-    bool ok = server.run("0.0.0.0", port);
-    delete sys;
-    if (!ok) {
-        cerr << "Could not start server on port " << port << " (already in use?)" << endl;
+    ApiServer* server = new ApiServer(*sys, staticDir);
+    if (!server->open("0.0.0.0", port)) {
+        cerr << endl;
+        cerr << "ERROR: port " << port << " is already in use." << endl;
+        cerr << "  Another KarachiChal server (or another program) is running on it." << endl;
+#ifdef _WIN32
+        cerr << "  Close that window, or stop it with:  taskkill /IM karachichal.exe /F" << endl;
+        cerr << "  Or start on another port:  build\\karachichal.exe 8081" << endl;
+#else
+        cerr << "  Stop it with:  pkill karachichal" << endl;
+        cerr << "  Or start on another port:  ./build/karachichal 8081" << endl;
+#endif
+        delete server;
+        delete sys;
         return 1;
     }
-    return 0;
+    cout << "Open http://localhost:" << port << endl;
+    bool ok = server->run();
+    delete server;
+    delete sys;
+    return ok ? 0 : 1;
 }

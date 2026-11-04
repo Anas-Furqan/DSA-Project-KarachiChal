@@ -34,11 +34,26 @@ void ApiServer::clockLoop() {
     }
 }
 
-bool ApiServer::run(string host, int port) {
+// a second server must not share the port (httplib's default lets it on Windows and Linux)
+void exclusivePort(socket_t sock) {
+    int on = 1;
+#ifdef _WIN32
+    setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&on, sizeof(on));
+#else
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof(on));
+#endif
+}
+
+bool ApiServer::open(string host, int port) {
     registerRoutes();
+    http->set_socket_options(exclusivePort);
+    return http->bind_to_port(host.c_str(), port);
+}
+
+bool ApiServer::run() {
     running = true;
     clockThread = thread(&ApiServer::clockLoop, this);
-    bool ok = http->listen(host.c_str(), port);
+    bool ok = http->listen_after_bind();
     {
         lock_guard<mutex> lock(sysMutex);
         running = false;

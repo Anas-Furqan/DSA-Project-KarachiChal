@@ -4,18 +4,29 @@ rem   build.bat         -> build server  (build\karachichal.exe)
 rem   build.bat test    -> build + run tests
 rem   build.bat run     -> build + run server on http://localhost:8080
 rem   build.bat clean
+rem In PowerShell type .\build.bat instead of build.bat
 rem Set CXX to use a specific compiler, e.g.  set CXX=C:\mingw64\bin\g++.exe
 
 setlocal EnableDelayedExpansion
+cd /d "%~dp0"
 set FLAGS=-std=c++17 -O2 -Wall -Wextra -Ibackend/include -Ibackend
 set LIBS=-static -lws2_32
 
+if /I "%1"=="test" goto :compiler
+call :server_stopped
+if errorlevel 1 exit /b 1
+
 if /I "%1"=="clean" (
     if exist build rmdir /s /q build
+    if exist build (
+        echo ERROR: could not delete the build folder. Close any program using files in it and try again.
+        exit /b 1
+    )
     echo cleaned
     exit /b 0
 )
 
+:compiler
 if not exist build mkdir build
 
 rem find a g++ that supports std::thread and std::mutex (old MinGW 6.x does not)
@@ -28,10 +39,12 @@ if not "%CXX%"=="" (
     call :check "%CXX%"
     goto :picked
 )
-for %%c in ("D:\tools\mingw64\bin\g++.exe" "C:\mingw64\bin\g++.exe" "C:\msys64\ucrt64\bin\g++.exe" "C:\msys64\mingw64\bin\g++.exe" "C:\TDM-GCC-64\bin\g++.exe") do (
+for /f "delims=" %%g in ('where g++ 2^>nul') do (
+    if not defined FOUND call :check "%%g"
+)
+for %%c in ("C:\mingw64\bin\g++.exe" "C:\msys64\ucrt64\bin\g++.exe" "C:\msys64\mingw64\bin\g++.exe" "C:\w64devkit\bin\g++.exe" "C:\raylib\w64devkit\bin\g++.exe" "C:\TDM-GCC-64\bin\g++.exe" "C:\Program Files\mingw64\bin\g++.exe" "D:\tools\mingw64\bin\g++.exe" "D:\mingw64\bin\g++.exe") do (
     if not defined FOUND if exist %%c call :check %%c
 )
-if not defined FOUND call :check g++
 
 :picked
 del /q build\thread_check.* >nul 2>&1
@@ -65,7 +78,7 @@ if errorlevel 1 (
 )
 echo built build\karachichal.exe
 if /I "%1"=="run" build\karachichal.exe
-exit /b 0
+exit /b %errorlevel%
 
 :test
 echo building tests...
@@ -79,5 +92,17 @@ exit /b %errorlevel%
 
 :check
 "%~1" -std=c++17 build\thread_check.cpp -o build\thread_check.exe >nul 2>&1
-if not errorlevel 1 set FOUND=%~1
+if errorlevel 1 (
+    echo skipped %~1 ^(cannot build std::thread, too old or win32 threads^)
+    exit /b 0
+)
+set FOUND=%~1
 exit /b 0
+
+rem a running server locks build\karachichal.exe, so it cannot be rebuilt or deleted
+:server_stopped
+tasklist /FI "IMAGENAME eq karachichal.exe" 2>nul | find /I "karachichal.exe" >nul
+if errorlevel 1 exit /b 0
+echo ERROR: the KarachiChal server is still running, so build\karachichal.exe cannot be replaced.
+echo        Close its window ^(Ctrl+C^), or stop it with:  taskkill /IM karachichal.exe /F
+exit /b 1

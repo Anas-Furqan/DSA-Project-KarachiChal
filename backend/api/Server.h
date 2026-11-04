@@ -26,7 +26,8 @@ public:
     ApiServer(RideSystem& systemRef, string staticFolder);
     ~ApiServer();
 
-    bool run(string host, int port);
+    bool open(string host, int port);
+    bool run();
     void stop();
 
 private:
