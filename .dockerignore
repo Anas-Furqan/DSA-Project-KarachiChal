@@ -1,0 +1,15 @@
+.git
+build
+*.exe
+*.o
+.vscode
+.idea
+
+# runtime data from local runs; the map and data/demo are kept
+data/*.json
+!data/karachi_map.json
+data/*.tmp
+data/*.bad
+
+SPEC.md
+REDESIGN*.md
