@@ -18,6 +18,8 @@ COPY --chown=user frontend frontend
 COPY --chown=user data/karachi_map.json data/karachi_map.json
 COPY --chown=user data/demo data/demo
 ENV PORT=7860
+# no default admin password here: set ADMIN_PASSWORD as a secret in the Space settings
+ENV ADMIN_PASSWORD=""
 USER user
 EXPOSE 7860
 CMD ["./build/karachichal"]

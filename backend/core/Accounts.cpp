@@ -9,10 +9,10 @@
 using namespace std;
 
 const string ADMIN_PHONE = "admin";
-const string ADMIN_PASSWORD = "admin123";
 
 Accounts::Accounts() {
     dataFolder = "data/";
+    adminPassword = "admin123";
     riderCapacity = 16;
     riders = new Rider*[riderCapacity];
     numRiders = 0;
@@ -88,6 +88,10 @@ void Accounts::resetRideStats() {
 
 void Accounts::setDataFolder(string folder) {
     dataFolder = folder;
+}
+
+void Accounts::setAdminPassword(string password) {
+    adminPassword = password;
 }
 
 // FNV-1a, repeated 1000 times and salted with the phone number.
@@ -423,7 +427,7 @@ OpResult Accounts::deleteRider(int riderId, DSTrace& trace) {
 OpResult Accounts::login(string phone, string password, string& token, Role& role, int& userId) {
     if (phone.empty() || password.empty()) return errorResult(400, "MISSING_FIELD", "Phone and password are required");
     if (phone == ADMIN_PHONE) {
-        if (password != ADMIN_PASSWORD) return errorResult(401, "INVALID_LOGIN", "Wrong phone number or password");
+        if (password != adminPassword) return errorResult(401, "INVALID_LOGIN", "Wrong phone number or password");
         role = Role::ADMIN;
         userId = 0;
     } else {

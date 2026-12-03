@@ -23,6 +23,7 @@ public:
     ~Accounts();
 
     void setDataFolder(string folder);
+    void setAdminPassword(string password);
     void load(string& log);
     void saveRiders();
     void saveDrivers();
@@ -71,6 +72,7 @@ public:
 
 private:
     string dataFolder;
+    string adminPassword;
     Rider** riders;
     int numRiders;
     int riderCapacity;

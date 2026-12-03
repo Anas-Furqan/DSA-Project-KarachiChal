@@ -40,6 +40,15 @@ int main(int argc, char** argv) {
         }
     }
 
+    // admin password: the ADMIN_PASSWORD variable; admin123 only when it is not set (local runs)
+    const char* adminValue = getenv("ADMIN_PASSWORD");
+    string adminPassword = adminValue == NULL ? "admin123" : string(adminValue);
+    if (adminPassword.size() < 6) {
+        cerr << "ADMIN_PASSWORD must be at least 6 characters." << endl;
+        cerr << "  On Hugging Face, add it as a secret in the Space settings." << endl;
+        return 1;
+    }
+
     string mapPath = findPath("data/karachi_map.json");
     string indexPath = findPath("frontend/index.html");
     if (mapPath.empty()) {
@@ -51,6 +60,7 @@ int main(int argc, char** argv) {
     if (staticDir.empty()) cerr << "Warning: frontend/ not found, serving API only." << endl;
 
     RideSystem* sys = new RideSystem();
+    sys->accounts().setAdminPassword(adminPassword);
     string dataFolder = mapPath.substr(0, mapPath.size() - string("karachi_map.json").size());
     string error;
     string log;
