@@ -77,6 +77,9 @@ const UI = {
     el.className = "toast " + kind;
     el.setAttribute("role", "status");
     el.innerHTML = `<i data-lucide="${icons[kind] || icons.info}"></i><div><b>${UI.escape(title)}</b>${text ? `<span class="opacity-75">${UI.escape(text)}</span>` : ""}</div>`;
+    // the same message twice in a row replaces the old one instead of stacking
+    el.dataset.key = kind + "|" + title + "|" + text;
+    for (const old of box.children) if (old.dataset.key === el.dataset.key) old.remove();
     box.appendChild(el);
     while (box.children.length > 2) box.firstElementChild.remove();
     UI.icons(el);

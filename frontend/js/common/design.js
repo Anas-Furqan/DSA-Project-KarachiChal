@@ -104,7 +104,7 @@ tailwind.config = {
 
         ".choices": { "@apply grid grid-cols-3 gap-2.5": {} },
         ".choice": {
-          "@apply flex flex-col items-center gap-1 px-2 py-3 rounded-2xl border-2 border-line bg-surface cursor-pointer transition hover:border-faint": {},
+          "@apply flex flex-col items-center gap-1 px-2 py-3 rounded-2xl border-2 border-line bg-surface cursor-pointer transition hover:border-faint disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-line": {},
           "& b": { "@apply text-sm": {} },
           "& span": { "@apply text-xs text-muted": {} },
           "& svg": { "@apply w-6 h-6": {} },
@@ -142,7 +142,7 @@ tailwind.config = {
         ".reason-dialog": { "@apply w-[min(400px,92vw)]": {} },
         ".reason": { "@apply flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line cursor-pointer has-[:checked]:border-ink has-[:checked]:bg-brand-soft": {} },
 
-        ".toasts": { "@apply fixed z-[5000] inset-x-4 top-20 sm:top-auto sm:bottom-4 sm:left-auto flex flex-col gap-2.5 items-stretch sm:items-end pointer-events-none": {} },
+        ".toasts": { "@apply fixed z-[5000] inset-x-4 top-20 sm:top-auto sm:bottom-20 sm:left-auto flex flex-col gap-2.5 items-stretch sm:items-end pointer-events-none": {} },
         ".toast": {
           "@apply pointer-events-auto flex gap-3 items-start w-full sm:w-[360px] px-4 py-3 rounded-2xl bg-night text-white shadow-lift text-sm animate-rise dark:ring-1 dark:ring-line": {},
           "& b": { "@apply block": {} },

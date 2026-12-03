@@ -47,7 +47,11 @@ class CityMapView {
     this.map = L.map(elementId, { zoomSnap: 0.25, attributionControl: true, zoomControl: false });
     L.control.zoom({ position: "topright" }).addTo(this.map);
     this.setTiles();
-    window.addEventListener("kc-theme", () => this.setTiles());
+    this.onTheme = () => {
+      if (this.gone()) window.removeEventListener("kc-theme", this.onTheme);
+      else this.setTiles();
+    };
+    window.addEventListener("kc-theme", this.onTheme);
     this.fitAll();
 
     for (const r of this.roads) {
@@ -198,7 +202,13 @@ class CityMapView {
     return { pos: [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p], heading };
   }
 
+  // maps in a dialog or a dry run are thrown away with their element
+  gone() {
+    return !this.map.getContainer().isConnected;
+  }
+
   frame() {
+    if (this.gone()) return;
     const now = this.clock();
     for (const car of this.cars.values()) {
       if (!car.data) continue;
