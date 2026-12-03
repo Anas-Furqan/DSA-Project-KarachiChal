@@ -1,13 +1,23 @@
 // citymap.js: Leaflet map that only draws. Every route comes from the C++ Dijkstra.
 // Tiles follow the light / dark theme; cars are SVG markers drawn per ride type.
-// Stadia's smooth styles need no key on localhost; if they refuse (e.g. opened from another
-// machine) the map falls back to plain OpenStreetMap, dimmed by CSS in dark mode.
+// Stadia's smooth styles need no key, but only on localhost. On any other host (e.g. *.hf.space)
+// the map uses Esri's keyless light / dark gray canvas instead. If tiles still fail, it falls
+// back to plain OpenStreetMap, dimmed by CSS in dark mode.
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const TILES = {
-  light: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> ' + OSM_ATTRIBUTION },
-  dark: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png", attribution: '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> ' + OSM_ATTRIBUTION },
-  fallback: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "tiles-dim" },
-};
+const STADIA_ATTRIBUTION = '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> ' + OSM_ATTRIBUTION;
+const ESRI_ATTRIBUTION = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+const ESRI_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_STYLE_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const IS_LOCAL = ["localhost", "127.0.0.1", "[::1]"].indexOf(location.hostname) >= 0;
+const TILES = IS_LOCAL
+  ? {
+      light: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png", attribution: STADIA_ATTRIBUTION },
+      dark: { url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png", attribution: STADIA_ATTRIBUTION },
+    }
+  : {
+      light: { url: ESRI_URL.replace("STYLE", "Light"), attribution: ESRI_ATTRIBUTION, maxNativeZoom: 16 },
+      dark: { url: ESRI_URL.replace("STYLE", "Dark"), attribution: ESRI_ATTRIBUTION, maxNativeZoom: 16, className: "tiles-esri-dark" },
+    };
+TILES.fallback = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "tiles-dim" };
 
 const CAR_SHAPES = {
   BIKE: '<rect class="body" x="11" y="4" width="8" height="22" rx="4"/><circle cx="15" cy="14" r="3.2" fill="#fff" opacity="0.9"/>',
@@ -73,7 +83,12 @@ class CityMapView {
     const dark = document.documentElement.classList.contains("dark");
     const source = CityMapView.useFallback ? TILES.fallback : dark ? TILES.dark : TILES.light;
     if (this.tiles) this.tiles.remove();
-    this.tiles = L.tileLayer(source.url, { attribution: source.attribution, className: source.className || "", maxZoom: 19 }).addTo(this.map);
+    this.tiles = L.tileLayer(source.url, {
+      attribution: source.attribution,
+      className: source.className || "",
+      maxNativeZoom: source.maxNativeZoom || 19,
+      maxZoom: 19,
+    }).addTo(this.map);
     this.tiles.bringToBack();
     this.tiles.once("tileerror", () => {
       if (CityMapView.useFallback) return;
