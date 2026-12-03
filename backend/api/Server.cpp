@@ -72,7 +72,7 @@ void ApiServer::stop() {
 
 // waits up to 15 s for the change version to move; sends a ping if nothing happened
 bool ApiServer::waitForChange(long long& lastSeen, string& message) {
-    for (int step = 0; step < 75; step++) {
+    for (int step = 0; step < 300; step++) {
         long long current = 0;
         {
             lock_guard<mutex> lock(sysMutex);
@@ -84,7 +84,7 @@ bool ApiServer::waitForChange(long long& lastSeen, string& message) {
             message = "event: change\ndata: " + to_string(current) + "\n\n";
             return true;
         }
-        this_thread::sleep_for(chrono::milliseconds(200));
+        this_thread::sleep_for(chrono::milliseconds(50));
     }
     message = ": ping\n\n";
     return true;
