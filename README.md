@@ -1,3 +1,12 @@
+---
+title: KarachiChal
+emoji: 🚕
+colorFrom: green
+colorTo: gray
+sdk: docker
+app_port: 7860
+---
+
 # KarachiChal
 
 A ride booking system for Karachi, built for a Data Structures course project.
@@ -58,9 +67,9 @@ The server saves to JSON files in `data/`: `users.json` (riders), `drivers.json`
 - Rides that were still running when the server stopped are marked cancelled ("Server restarted"), and drivers come back offline.
 - `data/karachi_map.json` is the fixed city map. Coordinates are **approximate**. Road length = straight-line (haversine) distance × 1.3.
 
-To start from scratch, stop the server and delete the four data files.
+To start from scratch, stop the server and delete the data files. When the data folder has none of them, the server copies the demo data from `data/demo/` into it on startup.
 
-**Admin login:** username `admin`, password `admin123`.
+**Admin login:** username `admin`, password `admin123` (local runs). If the `ADMIN_PASSWORD` environment variable is set, that password is used instead.
 
 ## Build and run
 
@@ -85,6 +94,20 @@ make clean
 ```
 
 Start the server **from the project root**, then open **http://localhost:8080**. A different port can be given, for example `build/karachichal 9000`. The pages load Leaflet, Chart.js and the Inter font from CDNs and map tiles from OpenStreetMap, so the browser needs internet. Routes never come from a map service. They always come from our Dijkstra.
+
+## Deploy on Hugging Face
+
+The `Dockerfile` builds the server with g++ and the Makefile on Debian (the tests must pass), then runs it as user id 1000 on port 7860.
+
+1. Create a new Space with the **Docker** SDK and push this repository to it. The YAML block at the top of this README configures the Space.
+2. In the Space settings add a secret `ADMIN_PASSWORD` (at least 6 characters). Without it the server refuses to start.
+3. The app saves to `/data` (`DATA_DIR`). Space storage is reset on every restart, so each start begins with a fresh copy of `data/demo/`.
+
+| Variable | Docker | Local default |
+|---|---|---|
+| `PORT` | 7860 | 8080 (or the command line argument) |
+| `ADMIN_PASSWORD` | required (Space secret) | `admin123` |
+| `DATA_DIR` | `/data` | `data/` next to the map |
 
 ## Demo for the viva
 
