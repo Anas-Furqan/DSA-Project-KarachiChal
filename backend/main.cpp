@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -26,6 +27,45 @@ string findPath(string relative) {
 string envOr(const char* name) {
     const char* value = getenv(name);
     return value == NULL ? "" : string(value);
+}
+
+bool copyFile(string from, string to) {
+    ifstream in(from.c_str(), ios::binary);
+    ofstream out(to.c_str(), ios::binary);
+    if (!in || !out) return false;
+    out << in.rdbuf();
+    return out.good();
+}
+
+// the files the server saves; data/demo has a clean copy of each
+const int DATA_FILE_COUNT = 5;
+string DATA_FILES[DATA_FILE_COUNT] = {"users.json", "drivers.json", "rides.json", "roads.json", "settings.json"};
+
+// an empty data folder (fresh clone, or a restarted Space) gets the demo data
+bool prepareDataFolder(string folder) {
+    string testPath = folder + "write_test.tmp";
+    ofstream test(testPath.c_str());
+    if (!test) {
+        cerr << "Data folder " << folder << " is missing or not writable." << endl;
+        return false;
+    }
+    test.close();
+    remove(testPath.c_str());
+
+    for (int i = 0; i < DATA_FILE_COUNT; i++) {
+        if (fileExists(folder + DATA_FILES[i])) return true;
+    }
+    string demoPath = findPath("data/demo/users.json");
+    if (demoPath.empty()) return true;
+    string demoFolder = demoPath.substr(0, demoPath.size() - string("users.json").size());
+    for (int i = 0; i < DATA_FILE_COUNT; i++) {
+        if (!copyFile(demoFolder + DATA_FILES[i], folder + DATA_FILES[i])) {
+            cerr << "Could not copy " << demoFolder << DATA_FILES[i] << " into " << folder << endl;
+            return false;
+        }
+    }
+    cout << "Data folder was empty, copied the demo data into " << folder << endl;
+    return true;
 }
 
 int main(int argc, char** argv) {
@@ -59,9 +99,17 @@ int main(int argc, char** argv) {
     if (!indexPath.empty()) staticDir = indexPath.substr(0, indexPath.size() - string("/index.html").size());
     if (staticDir.empty()) cerr << "Warning: frontend/ not found, serving API only." << endl;
 
+    // data folder: the DATA_DIR variable (Docker uses /data), otherwise the folder of the map
+    string dataFolder = envOr("DATA_DIR");
+    if (dataFolder.empty()) {
+        dataFolder = mapPath.substr(0, mapPath.size() - string("karachi_map.json").size());
+    } else if (dataFolder[dataFolder.size() - 1] != '/' && dataFolder[dataFolder.size() - 1] != '\\') {
+        dataFolder += "/";
+    }
+    if (!prepareDataFolder(dataFolder)) return 1;
+
     RideSystem* sys = new RideSystem();
     sys->accounts().setAdminPassword(adminPassword);
-    string dataFolder = mapPath.substr(0, mapPath.size() - string("karachi_map.json").size());
     string error;
     string log;
     if (!sys->init(mapPath, dataFolder, error, log)) {
