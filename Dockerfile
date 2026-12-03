@@ -17,5 +17,7 @@ COPY --from=build --chown=user /src/build/karachichal build/karachichal
 COPY --chown=user frontend frontend
 COPY --chown=user data/karachi_map.json data/karachi_map.json
 COPY --chown=user data/demo data/demo
+ENV PORT=7860
 USER user
+EXPOSE 7860
 CMD ["./build/karachichal"]

@@ -22,12 +22,20 @@ string findPath(string relative) {
     return "";
 }
 
+// an environment variable, or "" when it is not set
+string envOr(const char* name) {
+    const char* value = getenv(name);
+    return value == NULL ? "" : string(value);
+}
+
 int main(int argc, char** argv) {
+    // port: command line, then the PORT variable (Docker sets 7860), then 8080
     int port = 8080;
-    if (argc > 1) {
-        port = atoi(argv[1]);
+    string portText = argc > 1 ? string(argv[1]) : envOr("PORT");
+    if (!portText.empty()) {
+        port = atoi(portText.c_str());
         if (port <= 0 || port > 65535) {
-            cerr << "Invalid port: " << argv[1] << endl;
+            cerr << "Invalid port: " << portText << endl;
             return 1;
         }
     }
