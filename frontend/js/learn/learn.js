@@ -24,7 +24,7 @@ const Learn = {
       <button id="learnBtn" class="fixed ${pos} z-[1400] h-11 pl-3 pr-4 rounded-full bg-night text-white shadow-lift flex items-center gap-2 text-sm font-bold hover:scale-105 transition ${this.full ? "hidden" : ""}" aria-label="Open Learning Mode">
         <i data-lucide="info" class="w-5 h-5 text-brand"></i><span>Learn</span></button>
       <div id="learnDim" class="fixed inset-0 z-[1350] bg-black/25 pointer-events-none hidden"></div>
-      <div id="learnBadge" class="fixed top-3 left-1/2 -translate-x-1/2 z-[1600] hidden">
+      <div id="learnBadge" class="fixed ${this.page === "admin" ? "top-[76px]" : "top-3"} left-1/2 -translate-x-1/2 z-[1600] hidden">
         <span class="flex items-center gap-2 h-9 pl-3 pr-1.5 whitespace-nowrap rounded-full bg-brand text-brand-fg text-sm font-bold shadow-lift">
           <i data-lucide="graduation-cap" class="w-4 h-4"></i>Learning Mode ON
           <button class="w-6 h-6 rounded-full bg-night/10 grid place-items-center" id="learnOff" aria-label="Turn Learning Mode off"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>

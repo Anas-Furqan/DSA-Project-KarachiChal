@@ -67,8 +67,11 @@ Admin.sections.rides = {
     });
     const view = new CityMapView(dialog.querySelector("#rideMap"), Admin.mapData);
     view.markAreas(r.pickup, r.drop);
-    view.showRoute("trip", r.tripNodes, true);
-    view.invalidate();
+    // fit again once the dialog has its final size, or the route ends up off to one side
+    setTimeout(() => {
+      view.map.invalidateSize();
+      view.showRoute("trip", r.tripNodes, true);
+    }, 250);
     dialog.addEventListener("close", () => view.map.remove());
   },
 };

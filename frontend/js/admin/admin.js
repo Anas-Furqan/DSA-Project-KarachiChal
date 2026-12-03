@@ -37,7 +37,10 @@ const Admin = {
     document.querySelectorAll(".nav[data-section]").forEach((n) => n.classList.toggle("active", n.dataset.section === name));
     window.scrollTo(0, 0);
     document.querySelectorAll("[data-section-body]").forEach((s) => (s.hidden = s.dataset.sectionBody !== name));
-    if (name === "dashboard") this.liveView.invalidate();
+    if (name === "dashboard") {
+      this.liveView.invalidate();
+      this.loadActivity();
+    }
     if (this.sections[name]) this.sections[name].open();
   },
 
