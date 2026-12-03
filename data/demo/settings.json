@@ -1,0 +1,22 @@
+{
+  "bidTimeoutSeconds": 30,
+  "demoSpeed": 10,
+  "fares": {
+    "AC": {
+      "base": 180,
+      "perKm": 55
+    },
+    "BIKE": {
+      "base": 60,
+      "perKm": 25
+    },
+    "MINI": {
+      "base": 120,
+      "perKm": 40
+    }
+  },
+  "maxFareMultiplier": 2.0,
+  "minFarePercent": 80,
+  "requestTimeoutSeconds": 120,
+  "searchRadiusKm": 8.0
+}
