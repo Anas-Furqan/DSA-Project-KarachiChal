@@ -379,10 +379,17 @@ const Driver = {
 };
 
 // short beep and vibration when a new request arrives (ignored if the browser blocks sound)
+// opening the audio device can freeze the page for a moment, so it is opened once and only after the card is drawn
+let audio = null;
+
 function pulse() {
+  if (navigator.vibrate) navigator.vibrate(120);
+  requestAnimationFrame(() => setTimeout(beep, 0));
+}
+
+function beep() {
   try {
-    if (navigator.vibrate) navigator.vibrate(120);
-    const audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
     const tone = audio.createOscillator();
     const gain = audio.createGain();
     tone.frequency.value = 880;
