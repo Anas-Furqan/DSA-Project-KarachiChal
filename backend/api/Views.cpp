@@ -13,6 +13,8 @@ json driverPublicJson(const Driver& d) {
     j["name"] = d.name;
     j["type"] = rideTypeName(d.type);
     j["plate"] = d.plate;
+    j["vehicleModel"] = d.vehicleModel;
+    j["vehicleColor"] = d.vehicleColor;
     j["phone"] = d.phone;
     j["rating"] = d.rating / 100.0;
     j["ratingCount"] = d.ratingCount;
@@ -56,8 +58,6 @@ json driverProfileJson(const Driver& d, const RideSystem& sys) {
     j["earnings"] = d.earnings;
     j["cancelCount"] = d.cancelCount;
     j["cnic"] = d.cnic;
-    j["vehicleModel"] = d.vehicleModel;
-    j["vehicleColor"] = d.vehicleColor;
     j["rejectReason"] = d.rejectReason;
     j["isDemo"] = d.isDemo;
     j["createdAt"] = d.createdAt;

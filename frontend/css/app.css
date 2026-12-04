@@ -110,3 +110,10 @@
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 [x-cloak] { display: none !important; }
+
+/* rider: the assigned car, plate shown like a number plate */
+.vehicle-box { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid rgb(var(--ink) / 0.85); background: rgb(var(--brand-soft) / 0.6); }
+.vehicle-icon { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; background: rgb(var(--brand)); color: #14170f; }
+.vehicle-name { display: block; font-size: 1.15rem; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plate-tag { flex-shrink: 0; padding: 4px 10px; border-radius: 8px; border: 2px solid #14170f; background: #fff; color: #14170f; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 1.05rem; letter-spacing: 0.06em; white-space: nowrap; }
+.plate-tag.sm { padding: 0 6px; border-width: 1.5px; border-radius: 6px; font-size: 0.8rem; }

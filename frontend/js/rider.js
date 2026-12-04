@@ -316,7 +316,8 @@ const Rider = {
       <div class="bid-card flex items-center gap-3 p-3 rounded-2xl border ${i === 0 ? "border-ink bg-brand-soft/60" : "border-line bg-surface"} ${known.has(b.driverId + ":" + b.price) ? "" : "animate-slidein"}">
         <div class="avatar">${UI.escape(initials(b.driver.name))}</div>
         <div class="grow min-w-0"><b class="truncate block">${UI.escape(b.driver.name)}</b>
-          <p class="muted small truncate">${UI.rating(b.driver.rating, b.driver.ratingCount)} · ${b.driver.type} · ${UI.escape(b.driver.plate)}</p>
+          <p class="small truncate"><b>${UI.escape(vehicleName(b.driver))}</b> · <span class="plate-tag sm">${UI.escape(plateText(b.driver.plate))}</span></p>
+          <p class="muted small truncate">${UI.rating(b.driver.rating, b.driver.ratingCount)} · ${b.driver.type}</p>
           <p class="text-xs font-semibold text-brand-ink">${Math.max(1, Math.round(b.etaMinutes))} min away${i === 0 ? " · cheapest" : ""}</p></div>
         <div class="text-right shrink-0"><div class="price text-xl font-extrabold tabular-nums">Rs ${b.price}</div>
           <button class="btn primary !px-3 !py-1.5 mt-1" data-accept="${b.driverId}">Accept</button></div>
@@ -354,12 +355,15 @@ const Rider = {
     document.getElementById("liveDetail").textContent = "";
     if (this.lastStatus && this.lastStatus !== r.status) {
       const messages = { DRIVER_ARRIVING: "Driver accepted", ARRIVED: "Your driver has arrived", ON_TRIP: "Trip started" };
-      if (messages[r.status]) UI.toast(messages[r.status], d ? d.name + " · " + d.plate : "");
+      if (messages[r.status]) UI.toast(messages[r.status], d ? d.name + " · " + vehicleName(d) + " · " + plateText(d.plate) : "");
     }
     this.lastStatus = r.status;
     if (d) {
       document.getElementById("driverName").textContent = d.name;
-      document.getElementById("driverMeta").textContent = `${d.plate} · ${d.type} · ${UI.rating(d.rating, d.ratingCount)}`;
+      document.getElementById("driverMeta").textContent = `${UI.rating(d.rating, d.ratingCount)} · ${d.phone}`;
+      document.getElementById("vehicleName").textContent = vehicleName(d);
+      document.getElementById("vehicleType").textContent = TYPE_NAMES[d.type] || d.type;
+      document.getElementById("vehiclePlate").textContent = plateText(d.plate);
       document.getElementById("driverInitials").textContent = initials(d.name);
       const moving = d.etaSeconds > 0;
       document.getElementById("etaText").textContent = moving ? UI.duration(d.etaSeconds) : "";
@@ -403,6 +407,19 @@ const Rider = {
     }
   },
 };
+
+const TYPE_NAMES = { BIKE: "Bike", MINI: "Mini car", AC: "AC car" };
+
+// "White Suzuki Alto", or the ride type when the driver gave no model
+function vehicleName(d) {
+  return [d.vehicleColor, d.vehicleModel].filter(Boolean).join(" ") || TYPE_NAMES[d.type] || d.type;
+}
+
+// plates are saved without the dash: KHI2222 -> KHI-2222
+function plateText(plate) {
+  const m = /^([A-Z]+)(\d+)$/.exec(plate || "");
+  return m ? m[1] + "-" + m[2] : plate || "";
+}
 
 function initials(name) {
   return name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
