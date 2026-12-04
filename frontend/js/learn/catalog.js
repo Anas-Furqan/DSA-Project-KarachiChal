@@ -43,7 +43,7 @@ const LEARN_CATALOG = [
   },
   {
     id: "graph", name: "Graph (adjacency list)", icon: "share-2", dryrun: "dijkstra",
-    desc: "Karachi as 30 areas (nodes) and the roads between them (edges).",
+    desc: "Karachi as 82 areas (nodes) and the roads between them (edges).",
     why: "Each area only has a few roads, so an adjacency list uses O(V + E) memory instead of a V × V matrix, and looping over one area's roads is fast.",
     ops: [["Add road", "O(1)"], ["Neighbours of an area", "O(degree)"], ["Find road", "O(degree)"]],
     code: [

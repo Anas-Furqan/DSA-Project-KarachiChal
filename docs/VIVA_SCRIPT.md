@@ -27,7 +27,7 @@ Numbers below (Rs 672, Rs 605, routes, km) are what the seeded demo data gives. 
 
 | Time | Window | Click | Say |
 |---|---|---|---|
-| 0:00 | A | Landing page or Admin **Dashboard**. | "KarachiChal is a ride-hailing simulator in C++ on a 30-area Karachi road graph. The rider names a price and nearby drivers bid. No STL containers: every structure is our own." |
+| 0:00 | A | Landing page or Admin **Dashboard**. | "KarachiChal is a ride-hailing simulator in C++ on an 82-area Karachi road graph. The rider names a price and nearby drivers bid. No STL containers: every structure is our own." |
 | 0:20 | A | Sidebar **Driver requests** → Omar's card → **Approve**. | "New drivers wait in a FIFO linked queue. Phone, plate and CNIC were checked for duplicates in O(1) with our hash table." |
 | 0:35 | D | Omar's page switches by itself from *Under review* to the work area. The area box already says Bahadurabad: switch **online**. | "No refresh: the server pushes a change event (SSE) and the page updates in about 0.1 s." |
 | 0:55 | B | Pickup: type `Sad` → **Saddar**. Drop: type `Gul` → **Gulshan-e-Iqbal**. | "Area search is a Trie: prefix lookup in O(length of prefix)." |

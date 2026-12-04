@@ -3,7 +3,7 @@
 
 using namespace std;
 
-const int MAX_NODES = 64;
+const int MAX_NODES = 128;
 const int MAX_ROADS = 256;
 const int MAX_ROUTE = MAX_NODES + 2;
 

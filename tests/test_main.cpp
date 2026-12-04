@@ -918,7 +918,7 @@ void testCityMapRealKarachiFile() {
     CityMap m;
     string error;
     CHECK(m.loadFromFile("data/karachi_map.json", error));
-    CHECK(m.areaCount() >= 28 && m.areaCount() <= 30);
+    CHECK(m.areaCount() >= 70 && m.areaCount() <= 90);
     TrieMatch results[5];
     int found = m.search("gul", results, 5);
     CHECK(found >= 2);

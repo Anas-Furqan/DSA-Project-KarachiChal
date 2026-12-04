@@ -1,6 +1,6 @@
 # Time Complexity
 
-Symbols: **V** = areas (30), **E** = roads (51), **n** = items in the structure, **L** = length of the text, **k** = results returned, **D** = registered drivers, **R** = rides so far, **q** = rides in the waiting queue, **c** = candidates in one ride's heap, **deg** = number of roads at one area.
+Symbols: **V** = areas (82), **E** = roads (159), **n** = items in the structure, **L** = length of the text, **k** = results returned, **D** = registered drivers, **R** = rides so far, **q** = rides in the waiting queue, **c** = candidates in one ride's heap, **deg** = number of roads at one area.
 
 ## Graph (adjacency list): `backend/ds/Graph`
 
