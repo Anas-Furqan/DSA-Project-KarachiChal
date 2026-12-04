@@ -316,7 +316,7 @@ const Rider = {
       <div class="bid-card flex items-center gap-3 p-3 rounded-2xl border ${i === 0 ? "border-ink bg-brand-soft/60" : "border-line bg-surface"} ${known.has(b.driverId + ":" + b.price) ? "" : "animate-slidein"}">
         <div class="avatar">${UI.escape(initials(b.driver.name))}</div>
         <div class="grow min-w-0"><b class="truncate block">${UI.escape(b.driver.name)}</b>
-          <p class="small truncate"><b>${UI.escape(vehicleName(b.driver))}</b> · <span class="plate-tag sm">${UI.escape(plateText(b.driver.plate))}</span></p>
+          <p class="small flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><b>${UI.escape(vehicleName(b.driver))}</b><span class="plate-tag sm">${UI.escape(plateText(b.driver.plate))}</span></p>
           <p class="muted small truncate">${UI.rating(b.driver.rating, b.driver.ratingCount)} · ${b.driver.type}</p>
           <p class="text-xs font-semibold text-brand-ink">${Math.max(1, Math.round(b.etaMinutes))} min away${i === 0 ? " · cheapest" : ""}</p></div>
         <div class="text-right shrink-0"><div class="price text-xl font-extrabold tabular-nums">Rs ${b.price}</div>
